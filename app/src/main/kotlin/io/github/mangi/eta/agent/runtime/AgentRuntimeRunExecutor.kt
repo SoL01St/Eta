@@ -360,7 +360,8 @@ internal class AgentRuntimeRunExecutor(
             val subagentAllowed = {
                 request.config.subagentTools && currentPermissions().subagentTools
             }
-            val normalLoopGuardConfig = AgentLoopGuard.Config()
+            val roundBudget = Prefs.roundBudget()
+            val normalLoopGuardConfig = roundBudget.toNormalLoopGuardConfig()
             val scheduledToolExecutor = ScheduledTaskToolExecutor(
                 context = appContext,
                 activeRunContext = scheduledRunContext,
@@ -613,6 +614,8 @@ internal class AgentRuntimeRunExecutor(
             val orchestratorRunner = if (orchestratorActive) {
                 OrchestratorExecutorRunner(
                     conversationKey = browserKey,
+                    maxCycles = roundBudget.effectiveOrchestratorMaxCycles,
+                    executorGuardConfig = roundBudget.toExecutorLoopGuardConfig(),
                     parentController = runController,
                     executorConfigProvider = {
                         AgentRuntimePolicy.constrain(request.config, currentPermissions())

@@ -298,7 +298,7 @@ internal class AgentLocalTools(
                     }
                 }
                 "browser_use" -> browserUse(args, toolCall.id)
-                "web_search", "fetch_url" -> {
+                "web_search", "image_search", "fetch_url" -> {
                     if (!browserToolsEnabled()) textResult(errorResult("BROWSER_TOOLS_DISABLED", "请先启用网页搜索、读取与浏览器工具"))
                     else textResult(webTools.execute(effectiveName, args))
                 }

@@ -83,7 +83,7 @@ internal object AgentPromptBuilder {
     private val TERMINAL_AND_FILE_TOOL_NAMES =
         AgentTerminalToolCatalog.names + AgentFileToolCatalog.names + "read_image"
 
-    private val WEB_AND_BROWSER_TOOL_NAMES = setOf("web_search", "fetch_url", "browser_use")
+    private val WEB_AND_BROWSER_TOOL_NAMES = setOf("web_search", "image_search", "fetch_url", "browser_use")
 
     /**
      * 面向外部 MCP 客户端的自包含 GUI 操作规范（通过 `McpServerToolBridge.instructions` 下发）。
@@ -268,11 +268,13 @@ internal object AgentPromptBuilder {
             if (hasWebOrBrowserTools) {
                 val hasFetchUrl = config.browserTools && (visibleToolNames == null || "fetch_url" in visibleToolNames)
                 val hasBrowserUse = config.browserTools && (visibleToolNames == null || "browser_use" in visibleToolNames)
+                val hasImageSearch = config.browserTools && (visibleToolNames == null || "image_search" in visibleToolNames)
                 val hasOpenUri = visibleToolNames == null || "open_uri" in visibleToolNames
                 val webParts = buildList {
                     if (config.usesHostedWebSearch || hasFetchUrl || (config.browserTools && (visibleToolNames == null || "web_search" in visibleToolNames))) {
                         add(if (hasFetchUrl) "公开网页 → 搜索 + fetch_url" else "公开网页 → 网页搜索")
                     }
+                    if (hasImageSearch) add("搜图/插画 → image_search")
                     if (hasBrowserUse) add("需 JS/登录/交互 → browser_use")
                     if (hasOpenUri) add("仅交外部 App 打开 → open_uri")
                 }
@@ -333,6 +335,7 @@ internal object AgentPromptBuilder {
         visibleToolNames: Set<String>?,
     ): String = buildString {
         val hasLocalSearch = config.browserTools && (visibleToolNames == null || "web_search" in visibleToolNames)
+        val hasImageSearch = config.browserTools && (visibleToolNames == null || "image_search" in visibleToolNames)
         val hasFetchUrl = config.browserTools && (visibleToolNames == null || "fetch_url" in visibleToolNames)
         val hasBrowserUse = config.browserTools && (visibleToolNames == null || "browser_use" in visibleToolNames)
         appendLine("<web_and_browser>")
@@ -340,6 +343,9 @@ internal object AgentPromptBuilder {
             appendLine("- 网页搜索使用当前 Provider 托管的 ${config.hostedWebSearchToolName}（服务端执行并返回来源，非本地函数工具）。")
         } else if (hasLocalSearch) {
             appendLine("- 公开网页检索使用本地 web_search，需核对全文再调 fetch_url。")
+        }
+        if (hasImageSearch) {
+            appendLine("- 搜索网络图片、插画或壁纸优先调用 image_search 一步获取图片直链、referer 与兜底缩略图（搜 Pixiv 可设 source=\"pixiv\"），再用 Markdown 图片语法直接展示，不要反复打开外部 App 截屏。")
         }
         when {
             hasFetchUrl && hasBrowserUse ->

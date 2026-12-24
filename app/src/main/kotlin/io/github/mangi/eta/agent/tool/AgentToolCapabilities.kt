@@ -92,7 +92,7 @@ internal data class AgentToolCapabilities(
 
     fun project(tools: JSONArray): JSONArray {
         val rootProjected = AgentToolRequirements.project(tools, rootAvailable)
-        return JSONArray().also { visible ->
+        val out = JSONArray().also { visible ->
             for (index in 0 until rootProjected.length()) {
                 val tool = rootProjected.getJSONObject(index)
                 val name = tool.getJSONObject("function").getString("name")
@@ -109,6 +109,7 @@ internal data class AgentToolCapabilities(
                 visible.put(projectedTool)
             }
         }
+        return out
     }
 
     private fun narrowSwitchTargetsIfNeeded(function: JSONObject, name: String) {

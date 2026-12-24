@@ -63,6 +63,8 @@ import io.github.mangi.eta.data.repository.RuntimeConfigRepository
 import io.github.mangi.eta.data.update.AppLatestRelease
 import io.github.mangi.eta.data.update.AppUpdateChecker
 import io.github.mangi.eta.ui.state.EnhancementSettingsHistory
+import io.github.mangi.eta.ui.components.AgentRoundBudgetDialog
+import io.github.mangi.eta.ui.components.formatRoundBudgetSummary
 import io.github.mangi.eta.ui.components.DialogActions
 import io.github.mangi.eta.ui.components.LanguagePreference
 import io.github.mangi.eta.ui.components.ScaffoldPage
@@ -416,12 +418,36 @@ private fun SettingsPageContent(
         }
     }
 
+    var roundBudget by remember(agentPrefs) { mutableStateOf(Prefs.roundBudget(agentPrefs)) }
+    val roundBudgetTitle = stringResource(R.string.round_budget_title)
+    val roundBudgetSummary = formatRoundBudgetSummary(roundBudget)
+    var showRoundBudgetDialog by remember { mutableStateOf(false) }
+    DisposableEffect(agentPrefs) {
+        val target = agentPrefs ?: return@DisposableEffect onDispose {}
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { changed, key ->
+            if (key == Prefs.Keys.AGENT_ROUND_BUDGET_JSON) roundBudget = Prefs.roundBudget(changed)
+        }
+        target.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { target.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
 
     ScaffoldPage(
         title = stringResource(R.string.ui_set_up_7debf9),
         onBack = onBack,
         overlay = {
+            AgentRoundBudgetDialog(
+                show = showRoundBudgetDialog,
+                currentBudget = roundBudget,
+                backdrop = currentGlassOverlayBackdrop(),
+                onDismiss = { showRoundBudgetDialog = false },
+                onSave = { updated ->
+                    if (Prefs.setRoundBudget(updated, EtaApp.serviceInstance)) {
+                        roundBudget = updated
+                        showRoundBudgetDialog = false
+                    } else Toast.makeText(context, context.getString(R.string.settings_write_failed), Toast.LENGTH_SHORT).show()
+                },
+            )
             val activeUpdate = availableUpdate ?: retainedUpdate
             GlassDialog(
                 show = availableUpdate != null,
@@ -542,6 +568,16 @@ private fun SettingsPageContent(
                 }
             }
                     }
+        }
+
+        item(key = "agent_round_budget") {
+            val title = stringResource(R.string.round_budget_title)
+            val summary = formatRoundBudgetSummary(roundBudget)
+            if (settingsRowMatches(settingsSearchQuery, title, summary, "rounds", "budget", "轮数", "预算")) {
+                SettingsGroupCard {
+                    BasicComponent(title = title, summary = summary, modifier = Modifier.clickable { showRoundBudgetDialog = true })
+                }
+            }
         }
 
         item(key = "section_conversation_memory_title") {

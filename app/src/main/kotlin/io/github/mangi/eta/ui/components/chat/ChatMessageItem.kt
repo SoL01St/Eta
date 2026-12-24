@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -169,10 +170,21 @@ internal fun rememberChatImageBitmap(
             }
     }
     var asyncBitmap by remember(cacheKey) { mutableStateOf(cached) }
+    val context = LocalContext.current
     LaunchedEffect(cacheKey) {
         if (asyncBitmap != null || source.isBlank() || source.startsWith("data:", ignoreCase = true)) return@LaunchedEffect
-        val decoded = withContext(Dispatchers.IO) {
-            decodeLocalFileBitmap(source, maxDimensionPx)
+        val decoded = if (ChatNetworkImageLoader.isHttpUrl(source)) {
+            withContext(Dispatchers.IO) {
+                ChatNetworkImageLoader.loadBitmap(
+                    context = context.applicationContext,
+                    url = source,
+                    maxDimensionPx = maxDimensionPx,
+                )
+            }
+        } else {
+            withContext(Dispatchers.IO) {
+                decodeLocalFileBitmap(source, maxDimensionPx)
+            }
         }
         if (decoded != null) {
             chatImageBitmapCache.put(cacheKey, decoded)

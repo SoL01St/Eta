@@ -1878,4 +1878,23 @@
   <string name="prompt_purge_summary">Enable prompt purification</string>
   <string name="prompt_purge_manage">Prompt Purification settings</string>
   <string name="prompt_purge_manage_summary">Applies built-in prompt injection and 56 cleanup rules when enabled.</string>
+
+  <!-- execution round budget -->
+  <string name="round_budget_title">Tool round budget</string>
+  <string name="round_budget_dialog_summary">Adjust tool-call and orchestrator handoff limits; soft reminders are derived automatically at ~65%.</string>
+  <string name="round_budget_preset_light">Light (Save tokens)</string>
+  <string name="round_budget_preset_standard">Standard (Default)</string>
+  <string name="round_budget_preset_heavy">Heavy engineering</string>
+  <string name="round_budget_preset_custom">Custom</string>
+  <string name="round_budget_summary_format">%1$s · Normal %2$d / Exec %3$d×%4$d</string>
+  <string name="round_budget_preset_detail_format">Normal %1$d rounds · Executor %2$d rounds × %3$d handoffs</string>
+  <string name="round_budget_custom_subtitle">Manually configure each round and handoff limit</string>
+  <string name="round_budget_field_normal">Chat / subagent limit (%1$d–%2$d rounds)</string>
+  <string name="round_budget_field_executor">Orchestrator executor limit (%1$d–%2$d rounds)</string>
+  <string name="round_budget_field_cycles">Orchestrator max handoffs per turn (%1$d–%2$d)</string>
+  <string name="round_budget_soft_remind_hint">Soft wrap-up reminder at ~round %1$d</string>
+  <string name="round_budget_error_range">Enter an integer between %1$d and %2$d</string>
+  <string name="round_budget_safety_note">Regardless of the limit, 3 consecutive failures, 2 consecutive timeouts, or 2 identical repeated failures will still pause execution to prevent runaway token usage.</string>
+  <string name="tool_image_search">Search images</string>
+  <string name="tool_image_search_description">Search public web images, wallpapers and illustrations; returns direct links, anti-hotlink referer and fallback thumbnails.</string>
 </resources>

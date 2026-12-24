@@ -87,6 +87,7 @@ internal enum class AgentToolProfile(val wireValue: String) {
             "personal_search",
             "personal_activity",
             "web_search",
+            "image_search",
             "fetch_url",
             AgentSubagentToolCatalog.TOOL_NAME,
             AgentUserQuestionToolCatalog.TOOL_NAME,
