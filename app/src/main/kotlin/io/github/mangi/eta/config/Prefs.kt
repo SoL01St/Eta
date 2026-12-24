@@ -44,6 +44,7 @@ internal object Prefs {
         const val AGENT_DEVICE_DIRECT_TOOLS = "agent_device_direct_tools"
         const val AGENT_DEVICE_SENSITIVE_READ_TOOLS = "agent_device_sensitive_read_tools"
         const val AGENT_DEVICE_SENSITIVE_ACTION_TOOLS = "agent_device_sensitive_action_tools"
+        const val AGENT_THINKING_ENABLED = "agent_thinking_enabled"
         const val AGENT_DEFAULT_REASONING_EFFORT = "agent_default_reasoning_effort"
         const val AGENT_AUTO_COMPACTION_ENABLED = "agent_auto_compaction_enabled"
         const val AGENT_SUBAGENT_ENABLED = "agent_subagent_enabled"
@@ -51,6 +52,9 @@ internal object Prefs {
         const val AGENT_KEEP_SCREEN_ON_ENABLED = "agent_keep_screen_on_enabled"
         const val AGENT_RUNTIME_CONFIG_JSON = "agent_runtime_config_json"
         const val AGENT_DISABLED_TOOLS_JSON = "agent_disabled_tools_json"
+        const val AGENT_ORCHESTRATOR_ENABLED = "agent_orchestrator_enabled"
+        const val AGENT_TOOL_PROFILE = "agent_tool_profile"
+        const val PROMPT_PURGE_ENABLED = "prompt_purge_enabled"
 
         /** 全部布尔开关及其默认值。 */
         val BOOLEAN_DEFAULTS: Map<String, Boolean> = mapOf(
@@ -67,6 +71,9 @@ internal object Prefs {
             AGENT_SUBAGENT_ENABLED to true,
             AGENT_VIRTUAL_DISPLAY_ENABLED to true,
             AGENT_KEEP_SCREEN_ON_ENABLED to true,
+            AGENT_ORCHESTRATOR_ENABLED to false,
+            AGENT_THINKING_ENABLED to true,
+            PROMPT_PURGE_ENABLED to false,
         )
 
         /** 由 Eta Runtime 最终裁决、不要求 Xposed 框架在线的开关。 */
@@ -80,6 +87,9 @@ internal object Prefs {
             AGENT_SUBAGENT_ENABLED,
             AGENT_VIRTUAL_DISPLAY_ENABLED,
             AGENT_KEEP_SCREEN_ON_ENABLED,
+            AGENT_ORCHESTRATOR_ENABLED,
+            AGENT_THINKING_ENABLED,
+            PROMPT_PURGE_ENABLED,
         )
     }
 
@@ -133,9 +143,38 @@ internal object Prefs {
         return remote?.getString(key, "") ?: ""
     }
 
+    /** 双阶段编排开关：当前会话/全局本地配置，不写入远程 Hook 配置。 */
+    fun orchestratorEnabled(): Boolean = isEnabled(Keys.AGENT_ORCHESTRATOR_ENABLED)
+
+    fun setOrchestratorEnabled(enabled: Boolean) {
+        runCatching {
+            localAgent?.edit()?.putBoolean(Keys.AGENT_ORCHESTRATOR_ENABLED, enabled)?.apply()
+        }
+    }
+
+    /** 工作模式档位（all / focus_dev / pure_chat）。 */
+    fun toolProfile(): String =
+        localAgent?.getString(Keys.AGENT_TOOL_PROFILE, null)
+            ?: io.github.mangi.eta.agent.model.AgentToolProfile.ALL.wireValue
+
+    fun setToolProfile(wireValue: String) {
+        runCatching {
+            localAgent?.edit()?.putString(Keys.AGENT_TOOL_PROFILE, wireValue)?.apply()
+        }
+    }
+
+    /** 默认启用思考总开关：关闭时所有默认入口强制走 OFF。 */
+    fun isThinkingEnabledByDefault(preferences: SharedPreferences? = localAgent ?: remote): Boolean {
+        return runCatching {
+            preferences?.getBoolean(Keys.AGENT_THINKING_ENABLED, true) ?: true
+        }.getOrDefault(true)
+    }
+
     fun defaultReasoningEffort(
         preferences: SharedPreferences? = localAgent ?: remote,
+        respectThinkingSwitch: Boolean = true,
     ): ReasoningEffort {
+        if (respectThinkingSwitch && !isThinkingEnabledByDefault(preferences)) return ReasoningEffort.OFF
         val raw = runCatching {
             preferences?.getString(Keys.AGENT_DEFAULT_REASONING_EFFORT, null)
         }.getOrNull()
@@ -409,12 +448,7 @@ internal object Prefs {
 
     /** 旧版「默认启用思考」开关关闭时一次性迁为默认思考强度 Off，避免升级后静默重新开启。 */
     private fun migrateLegacyThinkingSwitchIfNeeded(local: SharedPreferences) {
-        if (!local.contains(LEGACY_AGENT_THINKING_ENABLED)) return
-        val editor = local.edit().remove(LEGACY_AGENT_THINKING_ENABLED)
-        if (!local.getBoolean(LEGACY_AGENT_THINKING_ENABLED, true)) {
-            editor.putString(Keys.AGENT_DEFAULT_REASONING_EFFORT, ReasoningEffort.OFF.wireValue)
-        }
-        editor.commit()
+        // agent_thinking_enabled 已重新作为「默认启用思考」开关启用，不再删除该键。
     }
 
     private const val LEGACY_AGENT_THINKING_ENABLED = "agent_thinking_enabled"

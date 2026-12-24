@@ -7,6 +7,25 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Box
+import top.yukonga.miuix.kmp.basic.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,6 +34,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.flow.distinctUntilChanged
+import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -221,13 +245,18 @@ private fun SettingsPageContent(
         }
     }
     var savedDefaultEffort by remember(agentPrefs) {
-        mutableStateOf(Prefs.defaultReasoningEffort(agentPrefs))
+        mutableStateOf(Prefs.defaultReasoningEffort(agentPrefs, respectThinkingSwitch = false))
+    }
+    var thinkingEnabledByDefault by remember(agentPrefs) {
+        mutableStateOf(agentPrefs?.getBoolean(Prefs.Keys.AGENT_THINKING_ENABLED, true) ?: true)
     }
     DisposableEffect(agentPrefs) {
         val targetPrefs = agentPrefs ?: return@DisposableEffect onDispose {}
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { changedPrefs, key ->
             if (key == Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT) {
-                savedDefaultEffort = Prefs.defaultReasoningEffort(changedPrefs)
+                savedDefaultEffort = Prefs.defaultReasoningEffort(changedPrefs, respectThinkingSwitch = false)
+            } else if (key == Prefs.Keys.AGENT_THINKING_ENABLED) {
+                thinkingEnabledByDefault = changedPrefs.getBoolean(Prefs.Keys.AGENT_THINKING_ENABLED, true)
             }
         }
         targetPrefs.registerOnSharedPreferenceChangeListener(listener)
@@ -257,7 +286,7 @@ private fun SettingsPageContent(
     }
     val defaultEffortTitle = stringResource(R.string.settings_default_reasoning_effort)
     val defaultEffortUnsupported = stringResource(R.string.conversation_title_settings_reasoning_unsupported)
-    val defaultEffortEnabled = agentPrefs != null && effortOptions.size > 1
+    val defaultEffortEnabled = agentPrefs != null && effortOptions.size > 1 && thinkingEnabledByDefault
     var powerAssistantTarget by remember(prefs) {
         mutableStateOf(prefs?.let(Prefs::powerAssistantTarget) ?: enhancementHistory.powerTarget())
     }
@@ -387,6 +416,8 @@ private fun SettingsPageContent(
         }
     }
 
+    var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
+
     ScaffoldPage(
         title = stringResource(R.string.ui_set_up_7debf9),
         onBack = onBack,
@@ -415,312 +446,517 @@ private fun SettingsPageContent(
             }
         },
     ) {
-        item(key = "section_agent_title") {
-            SmallTitle(stringResource(R.string.settings_llm_providers))
-        }
-        item(key = "section_agent") {
-            SettingsGroupCard {
-                ArrowPreference(
-                    title = stringResource(R.string.ui_model_provider_e8c7f5),
-                    summary = providerSummary,
-                    onClick = { onNavigate(AppRoute.ModelProviders) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.ModelProviders),
+        item(key = "settings_search_bar") {
+            val searchShape = androidx.compose.foundation.shape.CircleShape
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .height(48.dp)
+                    .clip(searchShape)
+                    .background(MiuixTheme.colorScheme.surfaceContainer)
+                    .border(0.5.dp, MiuixTheme.colorScheme.dividerLine, searchShape)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(18.dp),
                 )
-                if (effortOptions.size > 1) {
-                    GlassDropdownPreference(
-                        title = defaultEffortTitle,
-                        items = effortLabels,
-                        selectedIndex = selectedEffortIndex,
-                        backdrop = currentGlassOverlayBackdrop(),
-                        enabled = defaultEffortEnabled,
-                        onSelectedIndexChange = onDefaultEffortSelect,
-                    )
-                } else {
-                    BasicComponent(
-                        title = defaultEffortTitle,
-                        summary = defaultEffortUnsupported,
-                        enabled = false,
+                androidx.compose.foundation.text.BasicTextField(
+                    value = settingsSearchQuery,
+                    onValueChange = { settingsSearchQuery = it },
+                    singleLine = true,
+                    textStyle = MiuixTheme.textStyles.body2.copy(
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MiuixTheme.colorScheme.primary),
+                    modifier = Modifier.weight(1f),
+                )
+                if (settingsSearchQuery.isNotEmpty()) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable { settingsSearchQuery = "" },
                     )
                 }
             }
+        }
+        item(key = "section_agent_title") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary, stringResource(R.string.token_usage_title), stringResource(R.string.token_usage_settings_summary), "token 用量 统计", stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6), "思考 thinking effort", defaultEffortTitle, defaultEffortUnsupported, stringResource(R.string.settings_llm_providers))) {
+            SmallTitle(stringResource(R.string.settings_llm_providers))
+                    }
+        }
+        item(key = "section_agent") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary, stringResource(R.string.token_usage_title), stringResource(R.string.token_usage_settings_summary), "token 用量 统计", stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6), "思考 thinking effort", defaultEffortTitle, defaultEffortUnsupported, stringResource(R.string.settings_llm_providers))) {
+            SettingsGroupCard {
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary)) {
+    ArrowPreference(
+                        title = stringResource(R.string.ui_model_provider_e8c7f5),
+                        summary = providerSummary,
+                        onClick = { onNavigate(AppRoute.ModelProviders) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.ModelProviders),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.token_usage_title), stringResource(R.string.token_usage_settings_summary),  "token 用量 统计")) {
+    ArrowPreference(
+                        title = stringResource(R.string.token_usage_title),
+                        summary = stringResource(R.string.token_usage_settings_summary),
+                        onClick = { onNavigate(AppRoute.TokenUsage) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.TokenUsage),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6),  "思考 thinking effort")) {
+    SwitchPref(
+                        context = context,
+                        prefs = agentPrefs,
+                        title = stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6),
+                        key = Prefs.Keys.AGENT_THINKING_ENABLED,
+                        history = enhancementHistory,
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, defaultEffortTitle, defaultEffortUnsupported)) {
+    if (effortOptions.size > 1) {
+                        GlassDropdownPreference(
+                            title = defaultEffortTitle,
+                            items = effortLabels,
+                            selectedIndex = selectedEffortIndex,
+                            backdrop = currentGlassOverlayBackdrop(),
+                            enabled = defaultEffortEnabled,
+                            onSelectedIndexChange = onDefaultEffortSelect,
+                        )
+                    } else {
+                        BasicComponent(
+                            title = defaultEffortTitle,
+                            summary = defaultEffortUnsupported,
+                            enabled = false,
+                        )
+                    }
+                }
+            }
+                    }
         }
 
         item(key = "section_conversation_memory_title") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.settings_startup_conversation),  stringResource(R.string.settings_auto_compaction), stringResource(R.string.settings_auto_compaction_summary), stringResource(R.string.conversation_title_settings_title), stringResource(R.string.ui_memory_b55ff5), stringResource(R.string.settings_conversation_memory))) {
             SmallTitle(stringResource(R.string.settings_conversation_memory))
+                    }
         }
         item(key = "section_conversation_memory") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.settings_startup_conversation),  stringResource(R.string.settings_auto_compaction), stringResource(R.string.settings_auto_compaction_summary), stringResource(R.string.conversation_title_settings_title), stringResource(R.string.ui_memory_b55ff5), stringResource(R.string.settings_conversation_memory))) {
             SettingsGroupCard {
-                GlassDropdownPreference(
-                    title = stringResource(R.string.settings_startup_conversation),
-                    items = startupConversationItems,
-                    selectedIndex = startupConversationModes.indexOf(startupConversationMode).coerceAtLeast(0),
-                    backdrop = currentGlassOverlayBackdrop(),
-                    onSelectedIndexChange = onStartupConversationModeSelect,
-                )
-                SwitchPref(
-                    context = context,
-                    prefs = agentPrefs,
-                    title = stringResource(R.string.settings_auto_compaction),
-                    summary = stringResource(R.string.settings_auto_compaction_summary),
-                    key = Prefs.Keys.AGENT_AUTO_COMPACTION_ENABLED,
-                    history = enhancementHistory,
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.conversation_title_settings_title),
-                    onClick = { onNavigate(AppRoute.ConversationTitleSettings) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.ConversationTitleSettings),
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.ui_memory_b55ff5),
-                    onClick = { onNavigate(AppRoute.Memory) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Memory),
-                )
-            }
-        }
-
-        item(key = "section_extensions_title") {
-            SmallTitle(stringResource(R.string.settings_extensions))
-        }
-        item(key = "section_extensions") {
-            SettingsGroupCard {
-                ArrowPreference(
-                    title = stringResource(R.string.route_skills),
-                    summary = stringResource(R.string.settings_skills_summary),
-                    onClick = { onNavigate(AppRoute.Skills) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Skills),
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.route_mcp_servers),
-                    summary = stringResource(R.string.settings_mcp_servers_summary),
-                    onClick = { onNavigate(AppRoute.McpServers) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.McpServers),
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.ui_misc_route_subagents),
-                    summary = stringResource(R.string.settings_subagents_summary),
-                    onClick = { onNavigate(AppRoute.Subagents) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Subagents),
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.conversation_dock_characters),
-                    summary = stringResource(R.string.settings_characters_summary),
-                    onClick = { onNavigate(AppRoute.Characters) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Characters),
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.route_scheduled_tasks),
-                    onClick = { onNavigate(AppRoute.ScheduledTasks) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.ScheduledTasks),
-                )
-            }
-        }
-
-        item(key = "section_tools_title") {
-            SmallTitle(stringResource(R.string.ui_tool_a72ef1))
-        }
-        item(key = "section_tools") {
-            SettingsGroupCard {
-                ArrowPreference(
-                    title = stringResource(R.string.settings_tools_list),
-                    onClick = { onNavigate(AppRoute.Tools) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Tools),
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.web_tools_settings_title),
-                    onClick = { onNavigate(AppRoute.WebToolsSettings) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.WebToolsSettings),
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.image_gen_settings_title),
-                    onClick = { onNavigate(AppRoute.ImageGenSettings) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.ImageGenSettings),
-                )
-                SwitchPref(
-                    context = context,
-                    prefs = agentPrefs,
-                    title = stringResource(R.string.settings_virtual_display_title),
-                    summary = stringResource(R.string.settings_virtual_display_summary),
-                    key = Prefs.Keys.AGENT_VIRTUAL_DISPLAY_ENABLED,
-                    history = enhancementHistory,
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.ui_linux_tool_environment_314d22),
-                    onClick = { onNavigate(AppRoute.LinuxEnvironment) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.LinuxEnvironment),
-                )
-            }
-        }
-
-        item(key = "section_general_title") {
-            SmallTitle(stringResource(R.string.settings_general))
-        }
-        item(key = "section_general") {
-            SettingsGroupCard {
-                ArrowPreference(
-                    title = stringResource(R.string.appearance_title),
-                    summary = stringResource(R.string.appearance_summary),
-                    onClick = { onNavigate(AppRoute.AppearanceSettings) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.AppearanceSettings),
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.speech_settings_title),
-                    onClick = { onNavigate(AppRoute.SpeechSettings) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.SpeechSettings),
-                )
-                LanguagePreference()
-                SwitchPref(
-                    context = context,
-                    prefs = agentPrefs,
-                    title = stringResource(R.string.settings_keep_screen_on),
-                    key = Prefs.Keys.AGENT_KEEP_SCREEN_ON_ENABLED,
-                    history = enhancementHistory,
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.data_backup_title),
-                    onClick = { onNavigate(AppRoute.DataBackup) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.DataBackup),
-                )
-            }
-        }
-
-        item(key = "section_assistant_takeover_title") {
-            SmallTitle(stringResource(R.string.ui_system_assistant_takes_over_f46043))
-        }
-        item(key = "section_assistant_takeover") {
-            SettingsGroupCard {
-                ArrowPreference(
-                    title = stringResource(R.string.ui_eta_system_assistant_003e9b),
-                    onClick = openAssistantSettings,
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.assistant_overlay_settings_title),
-                    onClick = { onNavigate(AppRoute.AssistantOverlaySettings) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.AssistantOverlaySettings),
-                )
-                if (prefs != null || hasConnectedFramework) {
-                    GlassDropdownPreference(
-                        title = stringResource(R.string.ui_long_press_the_power_button_1958d0),
-                        items = powerAssistantItems,
-                        selectedIndex = powerAssistantTargets.indexOf(powerAssistantTarget),
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.settings_startup_conversation))) {
+    GlassDropdownPreference(
+                        title = stringResource(R.string.settings_startup_conversation),
+                        items = startupConversationItems,
+                        selectedIndex = startupConversationModes.indexOf(startupConversationMode).coerceAtLeast(0),
                         backdrop = currentGlassOverlayBackdrop(),
-                        onSelectedIndexChange = onPowerTargetSelect,
-                        enabled = prefs != null,
+                        onSelectedIndexChange = onStartupConversationModeSelect,
                     )
-                    SwitchPref(
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.settings_auto_compaction), stringResource(R.string.settings_auto_compaction_summary))) {
+    SwitchPref(
                         context = context,
-                        prefs = prefs,
-                        title = stringResource(R.string.ui_automatically_set_default_assistant_f86963),
-                        summary = stringResource(R.string.settings_auto_default_assistant_summary),
-                        key = Prefs.Keys.ASSISTANT_AUTO_CONFIG,
+                        prefs = agentPrefs,
+                        title = stringResource(R.string.settings_auto_compaction),
+                        summary = stringResource(R.string.settings_auto_compaction_summary),
+                        key = Prefs.Keys.AGENT_AUTO_COMPACTION_ENABLED,
+                        history = enhancementHistory,
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.conversation_title_settings_title))) {
+    ArrowPreference(
+                        title = stringResource(R.string.conversation_title_settings_title),
+                        onClick = { onNavigate(AppRoute.ConversationTitleSettings) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.ConversationTitleSettings),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_memory_b55ff5))) {
+    ArrowPreference(
+                        title = stringResource(R.string.ui_memory_b55ff5),
+                        onClick = { onNavigate(AppRoute.Memory) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Memory),
                     )
                 }
             }
+                    }
+        }
+
+        item(key = "section_extensions_title") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.prompt_purge_title), stringResource(R.string.prompt_purge_summary), stringResource(R.string.prompt_purge_manage), stringResource(R.string.prompt_purge_manage_summary), stringResource(R.string.prompt_purge_title), stringResource(R.string.prompt_purge_summary), stringResource(R.string.prompt_purge_manage), stringResource(R.string.prompt_purge_manage_summary), stringResource(R.string.route_skills), stringResource(R.string.settings_skills_summary),  stringResource(R.string.route_plugins), stringResource(R.string.settings_plugins_summary), "插件 连接器 plugin connector", stringResource(R.string.route_mcp_servers), stringResource(R.string.settings_mcp_servers_summary), "mcp 服务", stringResource(R.string.ui_misc_route_subagents), stringResource(R.string.settings_subagents_summary), stringResource(R.string.conversation_dock_characters), stringResource(R.string.settings_characters_summary), stringResource(R.string.route_scheduled_tasks), stringResource(R.string.settings_extensions))) {
+            SmallTitle(stringResource(R.string.settings_extensions))
+                    }
+        }
+        item(key = "section_extensions") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.prompt_purge_title), stringResource(R.string.prompt_purge_summary), stringResource(R.string.prompt_purge_manage), stringResource(R.string.prompt_purge_manage_summary), stringResource(R.string.prompt_purge_title), stringResource(R.string.prompt_purge_summary), stringResource(R.string.prompt_purge_manage), stringResource(R.string.prompt_purge_manage_summary), stringResource(R.string.route_skills), stringResource(R.string.settings_skills_summary),  stringResource(R.string.route_plugins), stringResource(R.string.settings_plugins_summary), "插件 连接器 plugin connector", stringResource(R.string.route_mcp_servers), stringResource(R.string.settings_mcp_servers_summary), "mcp 服务", stringResource(R.string.ui_misc_route_subagents), stringResource(R.string.settings_subagents_summary), stringResource(R.string.conversation_dock_characters), stringResource(R.string.settings_characters_summary), stringResource(R.string.route_scheduled_tasks), stringResource(R.string.settings_extensions))) {
+            SettingsGroupCard {
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.prompt_purge_title), stringResource(R.string.prompt_purge_summary), "提示词净化 破甲 purge")) {
+                    SwitchPref(
+                        context = context,
+                        prefs = agentPrefs,
+                        title = stringResource(R.string.prompt_purge_title),
+                        summary = stringResource(R.string.prompt_purge_summary),
+                        key = Prefs.Keys.PROMPT_PURGE_ENABLED,
+                        history = enhancementHistory,
+                    )
+                    ArrowPreference(
+                        title = stringResource(R.string.prompt_purge_manage),
+                        summary = stringResource(R.string.prompt_purge_manage_summary),
+                        onClick = { onNavigate(AppRoute.PromptPurge) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.PromptPurge),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.route_skills), stringResource(R.string.settings_skills_summary))) {
+    ArrowPreference(
+                        title = stringResource(R.string.route_skills),
+                        summary = stringResource(R.string.settings_skills_summary),
+                        onClick = { onNavigate(AppRoute.Skills) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Skills),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.route_plugins), stringResource(R.string.settings_plugins_summary),  "插件 连接器 plugin connector")) {
+    ArrowPreference(
+                        title = stringResource(R.string.route_plugins),
+                        summary = stringResource(R.string.settings_plugins_summary),
+                        onClick = { onNavigate(AppRoute.Plugins) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Plugins),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.route_mcp_servers), stringResource(R.string.settings_mcp_servers_summary),  "mcp 服务")) {
+    ArrowPreference(
+                        title = stringResource(R.string.route_mcp_servers),
+                        summary = stringResource(R.string.settings_mcp_servers_summary),
+                        onClick = { onNavigate(AppRoute.McpServers) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.McpServers),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_misc_route_subagents), stringResource(R.string.settings_subagents_summary))) {
+    ArrowPreference(
+                        title = stringResource(R.string.ui_misc_route_subagents),
+                        summary = stringResource(R.string.settings_subagents_summary),
+                        onClick = { onNavigate(AppRoute.Subagents) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Subagents),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.conversation_dock_characters), stringResource(R.string.settings_characters_summary))) {
+    ArrowPreference(
+                        title = stringResource(R.string.conversation_dock_characters),
+                        summary = stringResource(R.string.settings_characters_summary),
+                        onClick = { onNavigate(AppRoute.Characters) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Characters),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.route_scheduled_tasks))) {
+    ArrowPreference(
+                        title = stringResource(R.string.route_scheduled_tasks),
+                        onClick = { onNavigate(AppRoute.ScheduledTasks) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.ScheduledTasks),
+                    )
+                }
+            }
+                    }
+        }
+
+        item(key = "section_tools_title") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.settings_tools_list),  stringResource(R.string.web_tools_settings_title), stringResource(R.string.image_gen_settings_title), stringResource(R.string.settings_virtual_display_title), stringResource(R.string.settings_virtual_display_summary), stringResource(R.string.ui_linux_tool_environment_314d22), stringResource(R.string.ui_tool_a72ef1))) {
+            SmallTitle(stringResource(R.string.ui_tool_a72ef1))
+                    }
+        }
+        item(key = "section_tools") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.settings_tools_list),  stringResource(R.string.web_tools_settings_title), stringResource(R.string.image_gen_settings_title), stringResource(R.string.settings_virtual_display_title), stringResource(R.string.settings_virtual_display_summary), stringResource(R.string.ui_linux_tool_environment_314d22), stringResource(R.string.ui_tool_a72ef1))) {
+            SettingsGroupCard {
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.settings_tools_list))) {
+    ArrowPreference(
+                        title = stringResource(R.string.settings_tools_list),
+                        onClick = { onNavigate(AppRoute.Tools) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Tools),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.web_tools_settings_title))) {
+    ArrowPreference(
+                        title = stringResource(R.string.web_tools_settings_title),
+                        onClick = { onNavigate(AppRoute.WebToolsSettings) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.WebToolsSettings),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.image_gen_settings_title))) {
+    ArrowPreference(
+                        title = stringResource(R.string.image_gen_settings_title),
+                        onClick = { onNavigate(AppRoute.ImageGenSettings) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.ImageGenSettings),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.settings_virtual_display_title), stringResource(R.string.settings_virtual_display_summary))) {
+    SwitchPref(
+                        context = context,
+                        prefs = agentPrefs,
+                        title = stringResource(R.string.settings_virtual_display_title),
+                        summary = stringResource(R.string.settings_virtual_display_summary),
+                        key = Prefs.Keys.AGENT_VIRTUAL_DISPLAY_ENABLED,
+                        history = enhancementHistory,
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_linux_tool_environment_314d22))) {
+    ArrowPreference(
+                        title = stringResource(R.string.ui_linux_tool_environment_314d22),
+                        onClick = { onNavigate(AppRoute.LinuxEnvironment) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.LinuxEnvironment),
+                    )
+                }
+            }
+                    }
+        }
+
+        item(key = "section_general_title") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.appearance_title), stringResource(R.string.appearance_summary),  "主题 深色 外观 theme dark", stringResource(R.string.speech_settings_title), "语言 language", stringResource(R.string.settings_keep_screen_on), stringResource(R.string.data_backup_title), "备份 恢复 backup", stringResource(R.string.settings_general))) {
+            SmallTitle(stringResource(R.string.settings_general))
+                    }
+        }
+        item(key = "section_general") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.appearance_title), stringResource(R.string.appearance_summary),  "主题 深色 外观 theme dark", stringResource(R.string.speech_settings_title), "语言 language", stringResource(R.string.settings_keep_screen_on), stringResource(R.string.data_backup_title), "备份 恢复 backup", stringResource(R.string.settings_general))) {
+            SettingsGroupCard {
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.appearance_title), stringResource(R.string.appearance_summary),  "主题 深色 外观 theme dark")) {
+    ArrowPreference(
+                        title = stringResource(R.string.appearance_title),
+                        summary = stringResource(R.string.appearance_summary),
+                        onClick = { onNavigate(AppRoute.AppearanceSettings) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.AppearanceSettings),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.speech_settings_title))) {
+    ArrowPreference(
+                        title = stringResource(R.string.speech_settings_title),
+                        onClick = { onNavigate(AppRoute.SpeechSettings) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.SpeechSettings),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, "语言 language")) {
+                    LanguagePreference()
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.settings_keep_screen_on))) {
+    SwitchPref(
+                        context = context,
+                        prefs = agentPrefs,
+                        title = stringResource(R.string.settings_keep_screen_on),
+                        key = Prefs.Keys.AGENT_KEEP_SCREEN_ON_ENABLED,
+                        history = enhancementHistory,
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.data_backup_title),  "备份 恢复 backup")) {
+    ArrowPreference(
+                        title = stringResource(R.string.data_backup_title),
+                        onClick = { onNavigate(AppRoute.DataBackup) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.DataBackup),
+                    )
+                }
+            }
+                    }
+        }
+
+        item(key = "section_assistant_takeover_title") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_eta_system_assistant_003e9b),  stringResource(R.string.assistant_overlay_settings_title), stringResource(R.string.ui_long_press_the_power_button_1958d0), stringResource(R.string.ui_automatically_set_default_assistant_f86963), stringResource(R.string.settings_auto_default_assistant_summary), stringResource(R.string.ui_system_assistant_takes_over_f46043))) {
+            SmallTitle(stringResource(R.string.ui_system_assistant_takes_over_f46043))
+                    }
+        }
+        item(key = "section_assistant_takeover") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_eta_system_assistant_003e9b),  stringResource(R.string.assistant_overlay_settings_title), stringResource(R.string.ui_long_press_the_power_button_1958d0), stringResource(R.string.ui_automatically_set_default_assistant_f86963), stringResource(R.string.settings_auto_default_assistant_summary), stringResource(R.string.ui_system_assistant_takes_over_f46043))) {
+            SettingsGroupCard {
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_eta_system_assistant_003e9b))) {
+    ArrowPreference(
+                        title = stringResource(R.string.ui_eta_system_assistant_003e9b),
+                        onClick = openAssistantSettings,
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.assistant_overlay_settings_title))) {
+    ArrowPreference(
+                        title = stringResource(R.string.assistant_overlay_settings_title),
+                        onClick = { onNavigate(AppRoute.AssistantOverlaySettings) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.AssistantOverlaySettings),
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_long_press_the_power_button_1958d0), stringResource(R.string.ui_automatically_set_default_assistant_f86963), stringResource(R.string.settings_auto_default_assistant_summary))) {
+    if (prefs != null || hasConnectedFramework) {
+                        GlassDropdownPreference(
+                            title = stringResource(R.string.ui_long_press_the_power_button_1958d0),
+                            items = powerAssistantItems,
+                            selectedIndex = powerAssistantTargets.indexOf(powerAssistantTarget),
+                            backdrop = currentGlassOverlayBackdrop(),
+                            onSelectedIndexChange = onPowerTargetSelect,
+                            enabled = prefs != null,
+                        )
+                        SwitchPref(
+                            context = context,
+                            prefs = prefs,
+                            title = stringResource(R.string.ui_automatically_set_default_assistant_f86963),
+                            summary = stringResource(R.string.settings_auto_default_assistant_summary),
+                            key = Prefs.Keys.ASSISTANT_AUTO_CONFIG,
+                        )
+                    }
+                }
+            }
+                    }
         }
 
         if (prefs != null || hasConnectedFramework) {
             item(key = "section_circle_to_search_title") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_long_press_on_the_gesture_bar_triggers_a_circle_to_s_b80117),  stringResource(R.string.ui_long_press_with_two_fingers_to_trigger_a_circle_sear_ab597a), stringResource(R.string.ui_search_in_one_turn_179584))) {
                 SmallTitle(stringResource(R.string.ui_search_in_one_turn_179584))
-            }
+                        }
+        }
             item(key = "section_circle_to_search") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_long_press_on_the_gesture_bar_triggers_a_circle_to_s_b80117),  stringResource(R.string.ui_long_press_with_two_fingers_to_trigger_a_circle_sear_ab597a), stringResource(R.string.ui_search_in_one_turn_179584))) {
                 SettingsGroupCard {
-                    SwitchPref(
-                        context = context,
-                        prefs = prefs,
-                        title = stringResource(R.string.ui_long_press_on_the_gesture_bar_triggers_a_circle_to_s_b80117),
-                        key = Prefs.Keys.GESTURE_BAR_CIRCLE_TO_SEARCH,
-                    )
-                    SwitchPref(
-                        context = context,
-                        prefs = prefs,
-                        title = stringResource(R.string.ui_long_press_with_two_fingers_to_trigger_a_circle_sear_ab597a),
-                        key = Prefs.Keys.DOUBLE_FINGER_CIRCLE_TO_SEARCH,
-                    )
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_long_press_on_the_gesture_bar_triggers_a_circle_to_s_b80117))) {
+    SwitchPref(
+                            context = context,
+                            prefs = prefs,
+                            title = stringResource(R.string.ui_long_press_on_the_gesture_bar_triggers_a_circle_to_s_b80117),
+                            key = Prefs.Keys.GESTURE_BAR_CIRCLE_TO_SEARCH,
+                        )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_long_press_with_two_fingers_to_trigger_a_circle_sear_ab597a))) {
+    SwitchPref(
+                            context = context,
+                            prefs = prefs,
+                            title = stringResource(R.string.ui_long_press_with_two_fingers_to_trigger_a_circle_sear_ab597a),
+                            key = Prefs.Keys.DOUBLE_FINGER_CIRCLE_TO_SEARCH,
+                        )
                 }
             }
+                        }
+        }
         }
 
         item(key = "section_permissions_title") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_permission_health_3048bb),  stringResource(R.string.ui_accessibility_enhancement_tools_8fd257), stringResource(R.string.status_enabled), stringResource(R.string.status_disabled), stringResource(R.string.ui_enforce_accessibility_55e838), stringResource(R.string.settings_enforce_accessibility_summary), stringResource(R.string.capability_enhancements), stringResource(R.string.settings_permissions_enhancements))) {
             SmallTitle(stringResource(R.string.settings_permissions_enhancements))
+                    }
         }
         item(key = "section_permissions") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_permission_health_3048bb),  stringResource(R.string.ui_accessibility_enhancement_tools_8fd257), stringResource(R.string.status_enabled), stringResource(R.string.status_disabled), stringResource(R.string.ui_enforce_accessibility_55e838), stringResource(R.string.settings_enforce_accessibility_summary), stringResource(R.string.capability_enhancements), stringResource(R.string.settings_permissions_enhancements))) {
             SettingsGroupCard {
-                ArrowPreference(
-                    title = stringResource(R.string.ui_permission_health_3048bb),
-                    onClick = { onNavigate(AppRoute.Permissions) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Permissions),
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.ui_accessibility_enhancement_tools_8fd257),
-                    endActions = {
-                        val enabled = accessibilityGranted || AgentAccessibilityService.isAvailable()
-                        Text(
-                            text = stringResource(
-                                if (enabled) R.string.status_enabled else R.string.status_disabled,
-                            ),
-                            fontSize = MiuixTheme.textStyles.body2.fontSize,
-                            color = if (enabled) {
-                                MiuixTheme.colorScheme.onSurfaceVariantActions
-                            } else {
-                                MiuixTheme.colorScheme.primary
-                            },
-                        )
-                    },
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
-                            )
-                        }
-                    },
-                )
-                if (prefs != null || hasConnectedFramework) {
-                    SwitchPreference(
-                        title = stringResource(R.string.ui_enforce_accessibility_55e838),
-                        summary = stringResource(R.string.settings_enforce_accessibility_summary),
-                        checked = accessibilityProtectionEnabled,
-                        onCheckedChange = onAccessibilityProtectionToggle,
-                        enabled = prefs != null && !accessibilityProtectionPending,
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_permission_health_3048bb))) {
+    ArrowPreference(
+                        title = stringResource(R.string.ui_permission_health_3048bb),
+                        onClick = { onNavigate(AppRoute.Permissions) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Permissions),
                     )
                 }
-                ArrowPreference(
-                    title = stringResource(R.string.capability_enhancements),
-                    onClick = { onNavigate(AppRoute.SystemEnhance) },
-                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.SystemEnhance),
-                )
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_accessibility_enhancement_tools_8fd257), stringResource(R.string.status_enabled), stringResource(R.string.status_disabled))) {
+    ArrowPreference(
+                        title = stringResource(R.string.ui_accessibility_enhancement_tools_8fd257),
+                        endActions = {
+                            val enabled = accessibilityGranted || AgentAccessibilityService.isAvailable()
+                            Text(
+                                text = stringResource(
+                                    if (enabled) R.string.status_enabled else R.string.status_disabled,
+                                ),
+                                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                                color = if (enabled) {
+                                    MiuixTheme.colorScheme.onSurfaceVariantActions
+                                } else {
+                                    MiuixTheme.colorScheme.primary
+                                },
+                            )
+                        },
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+                                )
+                            }
+                        },
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_enforce_accessibility_55e838), stringResource(R.string.settings_enforce_accessibility_summary))) {
+    if (prefs != null || hasConnectedFramework) {
+                        SwitchPreference(
+                            title = stringResource(R.string.ui_enforce_accessibility_55e838),
+                            summary = stringResource(R.string.settings_enforce_accessibility_summary),
+                            checked = accessibilityProtectionEnabled,
+                            onCheckedChange = onAccessibilityProtectionToggle,
+                            enabled = prefs != null && !accessibilityProtectionPending,
+                        )
+                    }
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.capability_enhancements))) {
+    ArrowPreference(
+                        title = stringResource(R.string.capability_enhancements),
+                        onClick = { onNavigate(AppRoute.SystemEnhance) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.SystemEnhance),
+                    )
+                }
             }
+                    }
         }
 
         item(key = "section_about_title") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_about_version_title),  appVersionSummary, stringResource(R.string.ui_about_update_title), stringResource(R.string.ui_about_update_checking), stringResource(R.string.ui_about_feedback_title), stringResource(R.string.ui_about_github_star_title), stringResource(R.string.ui_about_github_star_hint), stringResource(R.string.ui_about_bed172))) {
             SmallTitle(stringResource(R.string.ui_about_bed172))
+                    }
         }
         item(key = "section_about") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_about_version_title),  appVersionSummary, stringResource(R.string.ui_about_update_title), stringResource(R.string.ui_about_update_checking), stringResource(R.string.ui_about_feedback_title), stringResource(R.string.ui_about_github_star_title), stringResource(R.string.ui_about_github_star_hint), stringResource(R.string.ui_about_bed172))) {
             SettingsGroupCard {
-                BasicComponent(
-                    title = stringResource(R.string.ui_about_version_title),
-                    summary = appVersionSummary,
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.ui_about_update_title),
-                    summary = if (checkingUpdate) {
-                        stringResource(R.string.ui_about_update_checking)
-                    } else {
-                        null
-                    },
-                    enabled = !checkingUpdate,
-                    onClick = checkForUpdate,
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.ui_about_feedback_title),
-                    onClick = { openUrl("https://github.com/Mangi-11/Eta/issues") },
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.ui_about_github_star_title),
-                    summary = stringResource(R.string.ui_about_github_star_hint),
-                    onClick = { openUrl("https://github.com/Mangi-11/Eta") },
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_about_version_title),  appVersionSummary)) {
+    BasicComponent(
+                        title = stringResource(R.string.ui_about_version_title),
+                        summary = appVersionSummary,
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_about_update_title), stringResource(R.string.ui_about_update_checking))) {
+    ArrowPreference(
+                        title = stringResource(R.string.ui_about_update_title),
+                        summary = if (checkingUpdate) {
+                            stringResource(R.string.ui_about_update_checking)
+                        } else {
+                            null
+                        },
+                        enabled = !checkingUpdate,
+                        onClick = checkForUpdate,
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_about_feedback_title))) {
+    ArrowPreference(
+                        title = stringResource(R.string.ui_about_feedback_title),
+                        onClick = { openUrl("https://github.com/Mangi-11/Eta/issues") },
+                    )
+                }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_about_github_star_title), stringResource(R.string.ui_about_github_star_hint))) {
+    ArrowPreference(
+                        title = stringResource(R.string.ui_about_github_star_title),
+                        summary = stringResource(R.string.ui_about_github_star_hint),
+                        onClick = { openUrl("https://github.com/Mangi-11/Eta") },
+                    )
+                }
+            }
+                    }
+        }
+        item(key = "settings_search_empty") {
+            if (settingsSearchQuery.isNotBlank() && !settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary, stringResource(R.string.token_usage_title), stringResource(R.string.token_usage_settings_summary), "token 用量 统计", stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6), "思考 thinking effort", defaultEffortTitle, defaultEffortUnsupported, stringResource(R.string.settings_startup_conversation), stringResource(R.string.settings_auto_compaction), stringResource(R.string.settings_auto_compaction_summary), stringResource(R.string.conversation_title_settings_title), stringResource(R.string.ui_memory_b55ff5), stringResource(R.string.route_skills), stringResource(R.string.settings_skills_summary), stringResource(R.string.route_plugins), stringResource(R.string.settings_plugins_summary), "插件 连接器 plugin connector", stringResource(R.string.route_mcp_servers), stringResource(R.string.settings_mcp_servers_summary), "mcp 服务", stringResource(R.string.ui_misc_route_subagents), stringResource(R.string.settings_subagents_summary), stringResource(R.string.conversation_dock_characters), stringResource(R.string.settings_characters_summary), stringResource(R.string.route_scheduled_tasks), stringResource(R.string.settings_tools_list), stringResource(R.string.web_tools_settings_title), stringResource(R.string.image_gen_settings_title), stringResource(R.string.settings_virtual_display_title), stringResource(R.string.settings_virtual_display_summary), stringResource(R.string.ui_linux_tool_environment_314d22), stringResource(R.string.appearance_title), stringResource(R.string.appearance_summary), "主题 深色 外观 theme dark", stringResource(R.string.speech_settings_title), "语言 language", stringResource(R.string.settings_keep_screen_on), stringResource(R.string.data_backup_title), "备份 恢复 backup", stringResource(R.string.ui_eta_system_assistant_003e9b), stringResource(R.string.assistant_overlay_settings_title), stringResource(R.string.ui_long_press_the_power_button_1958d0), stringResource(R.string.ui_automatically_set_default_assistant_f86963), stringResource(R.string.settings_auto_default_assistant_summary), stringResource(R.string.ui_long_press_on_the_gesture_bar_triggers_a_circle_to_s_b80117), stringResource(R.string.ui_long_press_with_two_fingers_to_trigger_a_circle_sear_ab597a), stringResource(R.string.ui_permission_health_3048bb), stringResource(R.string.ui_accessibility_enhancement_tools_8fd257), stringResource(R.string.status_enabled), stringResource(R.string.status_disabled), stringResource(R.string.ui_enforce_accessibility_55e838), stringResource(R.string.settings_enforce_accessibility_summary), stringResource(R.string.capability_enhancements), stringResource(R.string.ui_about_version_title), appVersionSummary, stringResource(R.string.ui_about_update_title), stringResource(R.string.ui_about_update_checking), stringResource(R.string.ui_about_feedback_title), stringResource(R.string.ui_about_github_star_title), stringResource(R.string.ui_about_github_star_hint))) {
+                Text(
+                    text = stringResource(R.string.settings_search_empty),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
                 )
             }
         }
     }
+}
+
+
+private fun settingsRowMatches(query: String, vararg labels: String?): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    return labels.any { label -> label != null && label.contains(q, ignoreCase = true) }
 }
 
 @Composable
@@ -825,6 +1061,9 @@ private fun AppRoute.settingsMasterEntry(): AppRoute? = when (this) {
 
     AppRoute.ConversationTitleSettings -> AppRoute.ConversationTitleSettings
     AppRoute.Memory -> AppRoute.Memory
+    AppRoute.TokenUsage -> AppRoute.TokenUsage
+    AppRoute.Plugins, is AppRoute.PluginDetail, is AppRoute.PluginPanel -> AppRoute.Plugins
+    AppRoute.PromptPurge -> AppRoute.PromptPurge
     AppRoute.Skills -> AppRoute.Skills
 
     AppRoute.McpServers,

@@ -384,6 +384,9 @@ internal class AgentAppState(
     private fun defaultReasoningEffort(
         capabilities: ModelReasoningCapabilities? = currentReasoningCapabilities,
     ): ReasoningEffort {
+        if (!agentBooleanForUi(Prefs.Keys.AGENT_THINKING_ENABLED)) {
+            return capabilities?.normalize(ReasoningEffort.OFF) ?: ReasoningEffort.OFF
+        }
         val requested = Prefs.defaultReasoningEffort(Prefs.localAgentPreferences())
         return capabilities?.normalize(requested) ?: requested
     }
@@ -391,7 +394,9 @@ internal class AgentAppState(
     private fun observeDefaultReasoningPreferences() {
         val prefs = Prefs.localAgentPreferences() ?: return
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key != Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT) {
+            if (key != Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT &&
+                key != Prefs.Keys.AGENT_THINKING_ENABLED
+            ) {
                 return@OnSharedPreferenceChangeListener
             }
             scope.launch(Dispatchers.Main.immediate) {
@@ -1406,6 +1411,18 @@ internal class AgentAppState(
                 summaryProjector.evict(id)
             }
         }
+    }
+
+    fun prefillDraft(text: String) {
+        if (!homeState.isConversationLoaded) return
+        updateCurrentConversation(
+            homeState.copy(
+                input = text,
+                inputSyncVersion = homeState.inputSyncVersion + 1,
+                focusInputOnSync = true,
+            ),
+            updateTimestamp = false,
+        )
     }
 
     fun createConversation(projectId: String? = null) {
@@ -2463,6 +2480,8 @@ internal class AgentAppState(
                 deviceSensitiveActionTools =
                     agentBooleanForUi(Prefs.Keys.AGENT_DEVICE_SENSITIVE_ACTION_TOOLS),
                 subagentTools = agentBooleanForUi(Prefs.Keys.AGENT_SUBAGENT_ENABLED),
+                toolProfile = Prefs.toolProfile(),
+                orchestratorEnabled = Prefs.orchestratorEnabled(),
                 thinkingEnabled = runReasoningEffort.enablesReasoning,
                 reasoningEffort = runReasoningEffort,
             )
@@ -2813,6 +2832,39 @@ internal class AgentAppState(
         conversationIdForRun(runId)?.let { id -> conversationsById[id]?.let {
             updateConversation(id, RoleplayConversationReducer.linkRun(it, runId))
         } }
+        conversationsById[completedConversationId]?.let { completedConversation ->
+            val resolved = providers.enabledModel(completedConversation.modelId)
+                ?: providers.enabledModel(homeState.modelId)
+            val fallbackProvider = resolved?.provider ?: providers.firstOrNull { p ->
+                p.models.any { it.id == completedConversation.modelId || it.modelId == completedConversation.modelId }
+            }
+            val fallbackModel = resolved?.model ?: fallbackProvider?.models?.firstOrNull {
+                it.id == completedConversation.modelId || it.modelId == completedConversation.modelId
+            }
+            val providerId = fallbackProvider?.id.orEmpty()
+            val providerName = fallbackProvider?.name.orEmpty()
+            val modelId = fallbackModel?.modelId?.ifBlank { fallbackModel.id }
+                ?: completedConversation.modelId.orEmpty()
+            val modelName = fallbackModel?.displayName?.ifBlank { fallbackModel.modelId } ?: modelId
+            val snapshotMessages = completedConversation.messages
+            val conversationTitle = conversationTitles[completedConversationId].orEmpty()
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    io.github.mangi.eta.data.repository.TokenUsageRepository.recordMessages(
+                        context = appContext,
+                        conversationId = completedConversationId,
+                        conversationTitle = conversationTitle,
+                        providerId = providerId,
+                        providerName = providerName,
+                        modelId = modelId,
+                        modelName = modelName,
+                        messages = snapshotMessages,
+                    )
+                }.onFailure { throwable ->
+                    if (throwable is kotlinx.coroutines.CancellationException) throw throwable
+                }
+            }
+        }
         runMessageProjector.clearRun(runId)
         refreshConversationSummaries()
         persistRunResult(runId, completedConversationId, result, acknowledgeRuntimeResult,

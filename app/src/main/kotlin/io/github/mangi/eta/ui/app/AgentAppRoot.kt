@@ -72,6 +72,12 @@ import io.github.mangi.eta.data.repository.RuntimeConfigRepository
 import io.github.mangi.eta.ui.screens.settings.AppearanceSettingsScreen
 import io.github.mangi.eta.ui.IncomingShareRequest
 import io.github.mangi.eta.ui.screens.settings.SettingsScreen
+import io.github.mangi.eta.ui.screens.settings.TokenUsageScreen
+import io.github.mangi.eta.ui.screens.plugins.AgentPluginsScreen
+import io.github.mangi.eta.ui.screens.promptpurge.PromptPurgeWebUi
+import io.github.mangi.eta.ui.screens.plugins.PluginDetailScreen
+import io.github.mangi.eta.ui.screens.plugins.PluginPanelScreen
+import io.github.mangi.eta.ui.components.plugin.PluginInstallConfirmCard
 import io.github.mangi.eta.ui.components.ChatImagePreviewHost
 import io.github.mangi.eta.ui.components.DialogActions
 import io.github.mangi.eta.ui.components.LocalChatImagePreviewer
@@ -284,6 +290,7 @@ fun AgentAppRoot(
     val appViewModel = viewModel<AgentAppViewModel>(factory = AgentAppViewModel.Factory)
     val agentState = appViewModel.state
     val skills = appViewModel.skills
+    val plugins = appViewModel.plugins
     val memory = appViewModel.memory
     val permissionHealth = appViewModel.permissionHealth
     val configuration = LocalConfiguration.current
@@ -596,6 +603,7 @@ fun AgentAppRoot(
             onOpenPermissions = { pushRoute(AppRoute.Permissions) },
             onOpenSettings = { pushRoute(AppRoute.Settings) },
             onOpenModelProviders = { pushRoute(AppRoute.ModelProviders) },
+            onOpenSkills = { pushRoute(AppRoute.Skills) },
             homeTitle = if (isHome) agentState.currentConversationTitle else null,
             homeCharacter = if (isHome) agentState.homeState.roleplayChatUi() else null,
             homeModelPickerState = if (isHome) agentState.modelPickerState else null,
@@ -680,6 +688,101 @@ fun AgentAppRoot(
         }
         secondaryEntry<AppRoute.AssistantOverlaySettings>(swipeDismiss, showTopBarBackButton) {
             AssistantOverlaySettingsScreen(onBack = onPop)
+        }
+        secondaryEntry<AppRoute.PromptPurge>(swipeDismiss, showTopBarBackButton) {
+            PromptPurgeWebUi()
+        }
+        secondaryEntry<AppRoute.Plugins>(swipeDismiss, showTopBarBackButton) {
+            val lifecycleOwner = LocalLifecycleOwner.current
+            LaunchedEffect(Unit) { plugins.refresh() }
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) plugins.refreshAuthStates()
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+            AgentPluginsScreen(
+                state = plugins.uiState,
+                onBack = onPop,
+                onSearchQueryChange = plugins::updateSearchQuery,
+                onInstallBuiltinConnector = plugins::installBuiltinConnector,
+                onCreateCustomConnector = { name, loginUrl, desc, desktopMode, onCreated ->
+                    plugins.createCustomWebConnector(name, loginUrl, desc, desktopMode) { createdId ->
+                        onCreated(createdId)
+                    }
+                },
+                onImportArchive = plugins::importArchive,
+                onConfirmPending = plugins::confirmPendingInstall,
+                onDismissPending = plugins::dismissPendingInstall,
+                onTogglePlugin = plugins::togglePlugin,
+                onOpenDetail = { pluginId -> onPush(AppRoute.PluginDetail(pluginId)) },
+                onAskAiBuildPlugin = {
+                    createConversation()
+                    agentState.prefillDraft("请使用 plugin-builder 技能帮我制作一个 Eta 插件：")
+                },
+                onDismissNotice = plugins::dismissNotice,
+            )
+        }
+        secondaryEntry<AppRoute.PluginDetail>(swipeDismiss, showTopBarBackButton) { route ->
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner, route.pluginId) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) plugins.refreshAuthStates()
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+            val record = plugins.uiState.plugins.firstOrNull { it.manifest.id == route.pluginId }
+            PluginDetailScreen(
+                record = record,
+                storageBytes = plugins.storageSizeBytes(route.pluginId),
+                authConnected = plugins.uiState.authConnectedMap[route.pluginId] == true,
+                hasSavedTokenField = { key -> plugins.hasSavedTokenField(route.pluginId, key) },
+                notice = plugins.uiState.notice,
+                onDismissNotice = plugins::dismissNotice,
+                onBack = onPop,
+                onToggleEnabled = { enabled -> plugins.togglePlugin(route.pluginId, enabled) },
+                onToggleSurface = { surface, enabled -> plugins.toggleSurface(route.pluginId, surface, enabled) },
+                onOpenPanel = { panelId -> onPush(AppRoute.PluginPanel(route.pluginId, panelId)) },
+                onOpenWebLogin = { loginUrl, desktopMode ->
+                    if (loginUrl.isNotBlank()) {
+                        context.startActivity(
+                            AgentBrowserActivity.createLoginIntent(
+                                context = context,
+                                sessionKey = "connector_login:${route.pluginId}",
+                                initialUrl = loginUrl,
+                                desktopMode = desktopMode,
+                            ),
+                        )
+                    }
+                },
+                onSaveTokenFields = { values -> plugins.saveTokenAuth(route.pluginId, values) },
+                onDisconnectAuth = { plugins.disconnectAuth(route.pluginId) },
+                onAskAiFixPlugin = { broken ->
+                    val dir = plugins.pluginDir(broken.manifest.id).absolutePath
+                    createConversation()
+                    agentState.prefillDraft(
+                        "请使用 plugin-builder 技能帮我检查并修复插件「${broken.manifest.name}」（目录：$dir），最近报错：${broken.lastError.orEmpty()}",
+                    )
+                },
+                onUninstall = {
+                    plugins.uninstallPlugin(route.pluginId)
+                    onPop()
+                },
+            )
+        }
+        secondaryEntry<AppRoute.PluginPanel>(swipeDismiss, showTopBarBackButton) { route ->
+            LaunchedEffect(route.pluginId, route.panelId) {
+                plugins.openPanel(route.pluginId, route.panelId)
+            }
+            PluginPanelScreen(
+                state = plugins.panelState,
+                pluginDir = plugins.pluginDir(route.pluginId),
+                onBack = onPop,
+                onRefresh = { plugins.openPanel(route.pluginId, route.panelId) },
+                onAction = plugins::dispatchPanelAction,
+            )
         }
         secondaryEntry<AppRoute.Skills>(swipeDismiss, showTopBarBackButton) {
             LaunchedEffect(Unit) {
@@ -985,6 +1088,9 @@ fun AgentAppRoot(
                 onBack = onPop,
             )
         }
+        secondaryEntry<AppRoute.TokenUsage>(swipeDismiss, showTopBarBackButton) {
+            TokenUsageScreen(onBack = onPop)
+        }
         secondaryEntry<AppRoute.ModelProviders>(swipeDismiss, showTopBarBackButton) {
             ModelProviderListScreen(
                 onNavigate = onPush,
@@ -1200,7 +1306,8 @@ fun AgentAppRoot(
                                     agentState.homeState.messages.isEmpty() &&
                                     !agentState.homeState.hasEarlierMessages
                                 // 平板常驻侧栏与聊天舞台并排同时可交互，不能复用窄屏模态抽屉状态抑制聊天区输入法避让。
-                                AgentHomeScreen(
+                                Box(modifier = Modifier.fillMaxSize()) {
+AgentHomeScreen(
                                     state = agentState.homeState,
                                     modelPickerState = agentState.modelPickerState,
                                     isBranching = agentState.isBranchingCurrentConversation,
@@ -1238,6 +1345,19 @@ fun AgentAppRoot(
                                         stringResource(R.string.project_hub_input_placeholder, activeProject.name)
                                     } else null,
                                 )
+val pendingInstall = plugins.uiState.pendingInstalls.firstOrNull()
+if (pendingInstall != null) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        PluginInstallConfirmCard(
+            pending = pendingInstall,
+            busy = plugins.uiState.isImporting,
+            onConfirm = { plugins.confirmPendingInstall(pendingInstall.stagingId) },
+            onDismiss = { plugins.dismissPendingInstall(pendingInstall.stagingId) },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+        )
+    }
+}
+}
                             }
                         }
                     }
@@ -1878,6 +1998,10 @@ internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
     AppRoute.ImageGenSettings,
     AppRoute.ImageGenGallery,
     AppRoute.Skills,
+    AppRoute.Plugins,
+    AppRoute.PromptPurge,
+    is AppRoute.PluginDetail,
+    is AppRoute.PluginPanel,
     AppRoute.ScheduledTasks,
     is AppRoute.ScheduledTaskDetail,
     is AppRoute.ScheduledTaskEditor,
@@ -1902,6 +2026,7 @@ internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
     AppRoute.SharedFolders,
     is AppRoute.LinuxFiles,
     AppRoute.ModelProviders,
+    AppRoute.TokenUsage,
     AppRoute.CommunityCatalog,
     is AppRoute.CommunityCatalogProvider,
     AppRoute.McpServers,

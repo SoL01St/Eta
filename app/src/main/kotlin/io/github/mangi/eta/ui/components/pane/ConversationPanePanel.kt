@@ -81,6 +81,9 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.model.ConversationPaneUiState
 import io.github.mangi.eta.ui.model.ConversationSummaryUi
 import io.github.mangi.eta.ui.model.ProjectSummaryUi
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -112,6 +115,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Processor
 import top.yukonga.miuix.kmp.icon.symbol.Remove2
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Waiting
+import top.yukonga.miuix.kmp.icon.symbol.Widget
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import io.github.mangi.eta.ui.components.rememberSymbolVector
@@ -177,6 +181,7 @@ internal fun ConversationPanePanel(
     onConversationsMoveToProject: (List<ConversationSummaryUi>, () -> Unit) -> Unit = { _, _ -> },
     onOpenSettings: () -> Unit,
     onOpenModelProviders: () -> Unit,
+    onOpenSkills: () -> Unit = {},
     onOpenScheduledTasks: () -> Unit = {},
     onOpenPermissions: () -> Unit,
     showEdgeBorder: Boolean = true,
@@ -200,6 +205,9 @@ internal fun ConversationPanePanel(
         state.conversations
             .filter { it.projectId != null }
             .groupBy { requireNotNull(it.projectId) }
+    }
+    val historyDateGroups = remember(historyConversations, isSearching) {
+        if (isSearching) emptyList() else groupHistoryByDate(historyConversations)
     }
     val containerColor = conversationPaneContainerColor()
     val paneBackdrop = rememberGlassBackdrop(containerColor)
@@ -329,6 +337,42 @@ internal fun ConversationPanePanel(
         .overScrollVertical()
     val flingBehavior = androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior()
 
+    // 历史对话行统一入口：平铺（搜索）与日期分组共用，避免两处重复拼装回调。
+    val historyRowContent: @Composable (ConversationSummaryUi) -> Unit = { conversation ->
+        val isChecked = conversation.id in selectedIds
+        ConversationHistoryRow(
+            conversation = conversation,
+            isCurrentConversation = conversation.id == state.selectedConversationId,
+            showProjectBadge = isSearching,
+            selectionMode = selectionMode,
+            keepSelectionSlot = isSelectionTransitionActive,
+            selectionProgress = selectionProgressProvider,
+            checked = isChecked,
+            backdrop = paneBackdrop,
+            onClick = {
+                if (selectionMode) {
+                    selectedIds = if (isChecked) {
+                        selectedIds - conversation.id
+                    } else {
+                        selectedIds + conversation.id
+                    }
+                } else {
+                    onConversationSelected(conversation.id)
+                }
+            },
+            onTogglePin = { onConversationTogglePin(conversation) },
+            onRename = { onConversationRename(conversation) },
+            onMoveToProject = { onConversationMoveToProject(conversation) },
+            onRemoveFromProject = { onConversationRemoveFromProject(conversation) },
+            onExport = { onConversationExport(conversation) },
+            onEnterSelectionMode = {
+                selectionMode = true
+                selectedIds = setOf(conversation.id)
+            },
+            onDelete = { onConversationDelete(conversation) },
+        )
+    }
+
     Box(
         modifier = modifier
             .width(width)
@@ -370,6 +414,7 @@ internal fun ConversationPanePanel(
                                         enabled = !selectionMode,
                                         selectionProgress = selectionProgressProvider,
                                         onOpenModelProviders = onOpenModelProviders,
+                                        onOpenSkills = onOpenSkills,
                                         onOpenScheduledTasks = onOpenScheduledTasks,
                                     )
                                 }
@@ -603,42 +648,28 @@ internal fun ConversationPanePanel(
                                         onToggleExpand = {},
                                     )
                                 }
-                                items(
-                                    items = historyConversations,
-                                    key = { it.id },
-                                ) { conversation ->
-                                    val isChecked = conversation.id in selectedIds
-                                    ConversationHistoryRow(
-                                        conversation = conversation,
-                                        isCurrentConversation = conversation.id == state.selectedConversationId,
-                                        showProjectBadge = isSearching,
-                                        selectionMode = selectionMode,
-                                        keepSelectionSlot = isSelectionTransitionActive,
-                                        selectionProgress = selectionProgressProvider,
-                                        checked = isChecked,
-                                        backdrop = paneBackdrop,
-                                        onClick = {
-                                            if (selectionMode) {
-                                                selectedIds = if (isChecked) {
-                                                    selectedIds - conversation.id
-                                                } else {
-                                                    selectedIds + conversation.id
-                                                }
-                                            } else {
-                                                onConversationSelected(conversation.id)
-                                            }
-                                        },
-                                        onTogglePin = { onConversationTogglePin(conversation) },
-                                        onRename = { onConversationRename(conversation) },
-                                        onMoveToProject = { onConversationMoveToProject(conversation) },
-                                        onRemoveFromProject = { onConversationRemoveFromProject(conversation) },
-                                        onExport = { onConversationExport(conversation) },
-                                        onEnterSelectionMode = {
-                                            selectionMode = true
-                                            selectedIds = setOf(conversation.id)
-                                        },
-                                        onDelete = { onConversationDelete(conversation) },
-                                    )
+                                if (historyDateGroups.isEmpty()) {
+                                    items(
+                                        items = historyConversations,
+                                        key = { it.id },
+                                    ) { conversation ->
+                                        historyRowContent(conversation)
+                                    }
+                                } else {
+                                    historyDateGroups.forEach { group ->
+                                        item(key = "history-date-${group.key}") {
+                                            PaneHistoryDateHeader(
+                                                label = historyDateGroupLabel(group),
+                                                dimmedBySelection = selectionProgressProvider,
+                                            )
+                                        }
+                                        items(
+                                            items = group.items,
+                                            key = { it.id },
+                                        ) { conversation ->
+                                            historyRowContent(conversation)
+                                        }
+                                    }
                                 }
                             } else if (pinnedConversations.isEmpty() && (isSearching || state.projects.isEmpty())) {
                                 item(key = "pane_empty_conversations") {
@@ -719,6 +750,7 @@ private fun PaneShortcutsSection(
     enabled: Boolean,
     selectionProgress: () -> Float,
     onOpenModelProviders: () -> Unit,
+    onOpenSkills: () -> Unit,
     onOpenScheduledTasks: () -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
@@ -727,6 +759,11 @@ private fun PaneShortcutsSection(
             icon = MiuixIcons.Symbol.Processor,
             title = stringResource(R.string.conversation_dock_models),
             onClick = onOpenModelProviders,
+        ),
+        PaneShortcutEntry(
+            icon = MiuixIcons.Symbol.Widget,
+            title = stringResource(R.string.route_skills),
+            onClick = onOpenSkills,
         ),
         PaneShortcutEntry(
             icon = MiuixIcons.Symbol.Waiting,
@@ -807,7 +844,121 @@ private fun PaneShortcutsSection(
     }
 }
 
+private val ProjectFolderBlueLight = Color(0xFF4285F4)
+private val ProjectFolderBlueDark = Color(0xFF6FA8FF)
+
 private const val PROJECT_COLLAPSED_PREVIEW_LIMIT = 5
+
+private enum class HistoryDateBucket { Today, Yesterday, LastWeek, LastMonth, Older }
+
+private data class HistoryDateGroup(
+    val key: String,
+    val bucket: HistoryDateBucket,
+    val year: Int = 0,
+    val month: Int = 0,
+    val items: List<ConversationSummaryUi>,
+)
+
+/** 按「今天 / 昨天 / 近 7 天 / 近 30 天 / 更早（按月）」给历史对话分桶，保持原有时间倒序。 */
+private fun groupHistoryByDate(
+    conversations: List<ConversationSummaryUi>,
+    nowMillis: Long = System.currentTimeMillis(),
+): List<HistoryDateGroup> {
+    if (conversations.isEmpty()) return emptyList()
+    val zone = ZoneId.systemDefault()
+    val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+    fun startOf(date: LocalDate): Long = date.atStartOfDay(zone).toInstant().toEpochMilli()
+    val todayStart = startOf(today)
+    val yesterdayStart = startOf(today.minusDays(1))
+    val weekStart = startOf(today.minusDays(6))
+    val monthStart = startOf(today.minusDays(29))
+    val buckets = LinkedHashMap<String, Pair<HistoryDateGroup, MutableList<ConversationSummaryUi>>>()
+    conversations.forEach { conversation ->
+        val ts = conversation.updatedAtMillis
+        val key: String
+        val group: HistoryDateGroup
+        when {
+            ts >= todayStart -> {
+                key = "today"
+                group = HistoryDateGroup(key, HistoryDateBucket.Today, items = emptyList())
+            }
+            ts >= yesterdayStart -> {
+                key = "yesterday"
+                group = HistoryDateGroup(key, HistoryDateBucket.Yesterday, items = emptyList())
+            }
+            ts >= weekStart -> {
+                key = "week"
+                group = HistoryDateGroup(key, HistoryDateBucket.LastWeek, items = emptyList())
+            }
+            ts >= monthStart -> {
+                key = "month"
+                group = HistoryDateGroup(key, HistoryDateBucket.LastMonth, items = emptyList())
+            }
+            ts > 0L -> {
+                val date = Instant.ofEpochMilli(ts).atZone(zone).toLocalDate()
+                key = "ym-${date.year}-${date.monthValue}"
+                group = HistoryDateGroup(key, HistoryDateBucket.Older, date.year, date.monthValue, emptyList())
+            }
+            else -> {
+                key = "older-unknown"
+                group = HistoryDateGroup(key, HistoryDateBucket.Older, items = emptyList())
+            }
+        }
+        val entry = buckets.getOrPut(key) { group to mutableListOf() }
+        entry.second += conversation
+    }
+    return buckets.values.map { (group, items) -> group.copy(items = items) }
+}
+
+@Composable
+private fun historyDateGroupLabel(group: HistoryDateGroup): String = when (group.bucket) {
+    HistoryDateBucket.Today -> stringResource(R.string.conversation_date_today)
+    HistoryDateBucket.Yesterday -> stringResource(R.string.conversation_date_yesterday)
+    HistoryDateBucket.LastWeek -> stringResource(R.string.conversation_date_last_week)
+    HistoryDateBucket.LastMonth -> stringResource(R.string.conversation_date_last_month)
+    HistoryDateBucket.Older -> if (group.year > 0) {
+        stringResource(R.string.conversation_date_year_month, group.year, group.month)
+    } else {
+        stringResource(R.string.conversation_date_older)
+    }
+}
+
+@Composable
+private fun PaneHistoryDateHeader(
+    label: String,
+    dimmedBySelection: (() -> Float)? = null,
+) {
+    val horizontalInset = ConversationPanelMetrics.PaneHorizontalPadding +
+        ConversationPanelMetrics.RowHorizontalPadding
+    val baseColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (dimmedBySelection != null) {
+                    Modifier.graphicsLayer { alpha = 1f - 0.52f * dimmedBySelection() }
+                } else {
+                    Modifier
+                },
+            )
+            .padding(
+                start = horizontalInset,
+                top = 8.dp,
+                end = horizontalInset,
+                bottom = 0.dp,
+            )
+            .height(18.dp)
+            .semantics { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
+            fontWeight = FontWeight.Medium,
+            color = baseColor.copy(alpha = baseColor.alpha * 0.78f),
+        )
+    }
+}
 // 子对话左缩进对齐上方项目文件夹名的文字首边缘（Folder 22dp + 间距 13dp）。
 private val ProjectChildIndent = ConversationPanelMetrics.ShortcutIconSize + ConversationPanelMetrics.ShortcutIconGap
 
@@ -931,7 +1082,7 @@ private fun PaneCreateProjectRow(
                 painter = rememberSymbolPainter(MiuixIcons.Symbol.AddFolder),
                 contentDescription = null,
                 modifier = Modifier.size(ConversationPanelMetrics.ShortcutIconSize),
-                tint = colors.onSurface.copy(alpha = 0.82f),
+                tint = if (colors.surface.luminance() < 0.5f) ProjectFolderBlueDark else ProjectFolderBlueLight,
             )
             Spacer(Modifier.width(ConversationPanelMetrics.ShortcutIconGap))
             Text(
@@ -999,10 +1150,11 @@ private fun PaneProjectRow(
         expanded -> colors.onSurfaceVariantSummary
         else -> colors.onSurface
     }
+    // 项目文件夹图标固定蓝色，和灰黑色普通条目拉开辨识度；展开态略微降权避免抢焦点。
+    val folderBlue = if (isDark) ProjectFolderBlueDark else ProjectFolderBlueLight
     val folderTint = when {
-        isDraftActive -> colors.primary
-        expanded -> colors.onSurfaceVariantSummary.let { it.copy(alpha = it.alpha * 0.85f) }
-        else -> colors.onSurface.copy(alpha = 0.82f)
+        expanded && !isDraftActive -> folderBlue.copy(alpha = 0.68f)
+        else -> folderBlue
     }
     val actionTint = colors.onSurfaceVariantActions
     val moreLabel = stringResource(R.string.action_more)
@@ -1276,11 +1428,7 @@ private fun ConversationHistoryRow(
     val isHighlighted = if (selectionMode) checked else selected
 
     // 同色相透明度过渡：避免浅色纯白块与 Color.Transparent（透明黑 #00000000）在 Oklab 插值时经由深灰/黑灰闪现。
-    val activeColor = when {
-        selectionMode -> colors.primary.copy(alpha = if (isDark) 0.16f else 0.09f)
-        isDark -> Color.White.copy(alpha = 0.09f)
-        else -> conversationPaneCardColor()
-    }
+    val activeColor = colors.primary.copy(alpha = if (isDark) 0.18f else 0.10f)
     val highlightAlpha by animateFloatAsState(
         targetValue = if (isHighlighted) 1f else 0f,
         animationSpec = tween(140),
@@ -1307,7 +1455,7 @@ private fun ConversationHistoryRow(
         cornerRadius = ConversationPanelMetrics.RowCornerRadius,
     )
 
-    val titleColor = colors.onSurface
+    val titleColor = if (selected) colors.primary else colors.onSurface
     val summaryColor = colors.onSurfaceVariantSummary
     val accentColor = colors.primary
     val avatarBorderColor = if (isDark) {
@@ -1392,7 +1540,7 @@ private fun ConversationHistoryRow(
                     text = title,
                     color = titleColor,
                     style = MiuixTheme.textStyles.body1.copy(fontSize = 15.5.sp),
-                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

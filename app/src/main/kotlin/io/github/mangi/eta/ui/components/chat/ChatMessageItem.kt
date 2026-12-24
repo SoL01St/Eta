@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.imagegen.ImageGenToolCatalog
+import io.github.mangi.eta.agent.question.AgentUserQuestionToolCatalog
 import io.github.mangi.eta.agent.model.AgentFileReferencePromptCodec
 import io.github.mangi.eta.agent.overlay.toolDisplayName
 import io.github.mangi.eta.ui.app.LocalAppearanceSettings
@@ -330,7 +331,13 @@ internal fun ChatMessageItem(
             compact = compact,
         )
         is RunTraceMessageUi -> RunTraceRow(message = message, onClick = onRunTraceClick, modifier = modifier)
-        is ToolActivityMessageUi -> if (message.toolName == ImageGenToolCatalog.TOOL_NAME) {
+        is ToolActivityMessageUi -> if (message.toolName == AgentUserQuestionToolCatalog.TOOL_NAME) {
+            UserQuestionMessageCard(
+                message = message,
+                onSubmit = onSuggestionClick,
+                modifier = modifier,
+            )
+        } else if (message.toolName == ImageGenToolCatalog.TOOL_NAME) {
             GeneratedImageMessageCard(
                 message = message,
                 assistantOverlay = assistantOverlay,
@@ -384,6 +391,9 @@ private fun UserMessageBubble(
     }
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val overlayBubbleColor = if (isDark) Color(0xFF37393D) else Color(0xFFE5E7EA)
+    // 用户消息气泡固定蓝色，与助手消息的中性灰明显区分，不随主题强调色变化。
+    val userBubbleColor = if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+    val userBubbleContentColor = Color.White
     val imagePreviewer = LocalChatImagePreviewer.current
     val hasTextBubble = visiblePrompt.references.isNotEmpty() || visiblePrompt.request.isNotBlank()
     val canCopy = message.content.isNotBlank()
@@ -405,14 +415,22 @@ private fun UserMessageBubble(
                     lineHeight = 23.sp,
                     lineHeightStyle = EditorialLineHeightStyle,
                 ),
-                color = MiuixTheme.colorScheme.onSurface,
+                color = if (assistantOverlay) {
+                    MiuixTheme.colorScheme.onSurface
+                } else {
+                    userBubbleContentColor
+                },
             )
         }
         if (message.isEdited) {
             Text(
                 text = stringResource(R.string.ui_edited_c36776),
                 style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                color = if (assistantOverlay) {
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                } else {
+                    userBubbleContentColor.copy(alpha = 0.72f)
+                },
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
@@ -506,15 +524,19 @@ private fun UserMessageBubble(
                                 color = if (assistantOverlay) {
                                     overlayBubbleColor
                                 } else {
-                                    MiuixTheme.colorScheme.surfaceContainerHigh
+                                    userBubbleColor
                                 },
                                 shape = bubbleShape,
                             )
                             .then(
                                 if (isEditing) {
                                     Modifier.border(
-                                        width = 1.dp,
-                                        color = MiuixTheme.colorScheme.primary,
+                                        width = 1.5.dp,
+                                        color = if (assistantOverlay) {
+                                            MiuixTheme.colorScheme.primary
+                                        } else {
+                                            Color.White
+                                        },
                                         shape = bubbleShape,
                                     )
                                 } else {

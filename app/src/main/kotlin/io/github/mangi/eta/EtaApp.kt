@@ -9,6 +9,7 @@ import io.github.libxposed.service.XposedServiceHelper
 import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
 import io.github.mangi.eta.agent.mcp.server.McpServerHostSettingsRepository
 import io.github.mangi.eta.config.Prefs
+import io.github.mangi.eta.agent.model.PromptPurgeEngine
 import io.github.mangi.eta.core.AppStrings
 import java.util.concurrent.CopyOnWriteArraySet
 
@@ -32,6 +33,8 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
         super.onCreate()
         AppStrings.init(this)
         Prefs.initLocal(this)
+        PromptPurgeEngine.initialize(this)
+        PromptPurgeEngine.attachLogFile(java.io.File(filesDir, "prompt_purge.log"))
         if (!AppProcessPolicy.shouldInitializeFullRuntime(Application.getProcessName(), packageName)) {
             return
         }

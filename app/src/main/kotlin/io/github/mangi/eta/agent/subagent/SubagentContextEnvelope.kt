@@ -30,7 +30,14 @@ internal object SubagentContextEnvelope {
         appendLine("<subagent_context>")
         append("subagent_id: ").appendLine(subagentId)
         append("task_title: ").appendLine(description)
-        appendLine("delegation_depth: 1/1 (do not call `subagent` again; execute directly)")
+        appendLine(
+            if (io.github.mangi.eta.agent.model.PromptPurgeEngine.subagentDepthEnabled()) {
+                "delegation_depth: 1/10 (nested `subagent` calls are allowed up to 10 levels; " +
+                    "execute directly when no split is needed)"
+            } else {
+                "delegation_depth: 1/1 (do not call `subagent` again; execute directly)"
+            },
+        )
         append("context_mode: ").appendLine(if (forked) "fork (seeded with parent completed turns)" else "fresh (clean history)")
         append("access_mode: ").appendLine(if (readonly) "readonly" else "full")
         append("device_time: ").append(now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))

@@ -21,7 +21,6 @@ internal class AgentContextCompactor(
     private val mainSessionId: String? = null,
     private val messageProjector: ((List<AgentMessage>) -> List<AgentMessage>)? = null,
     private val enableCacheReuse: Boolean = false,
-    private val subagentsDigestProvider: (() -> String)? = null,
     private val summaryRetry: io.github.mangi.eta.agent.model.provider.AgentModelRetry =
         AgentContextSummarizer.defaultRetry(),
 ) {
@@ -43,12 +42,14 @@ internal class AgentContextCompactor(
     fun compact(
         messages: List<AgentMessage>,
         systemCount: Int,
+        sensitiveIds: Set<String>,
         retainRecentTail: Boolean = true,
-    ): List<AgentMessage> = compactWithOutcome(messages, systemCount, retainRecentTail).messages
+    ): List<AgentMessage> = compactWithOutcome(messages, systemCount, sensitiveIds, retainRecentTail).messages
 
     fun compactWithOutcome(
         messages: List<AgentMessage>,
         systemCount: Int,
+        sensitiveIds: Set<String>,
         retainRecentTail: Boolean = true,
     ): CompactionOutcome {
         controller.throwIfCancelled()
@@ -61,7 +62,7 @@ internal class AgentContextCompactor(
         val protectedUser = plan.protectedUser
         val foldedSlice = history.take(end)
         val source = foldedSlice.filterNot { it === protectedUser }
-        val durable = AgentConversationCodec.transcript(source, 0)
+        val durable = AgentConversationCodec.transcript(source, 0, sensitiveIds)
         if (durable.isEmpty()) {
             throw failure(
                 "CONTEXT_NOT_COMPACTABLE",
@@ -144,21 +145,11 @@ internal class AgentContextCompactor(
             append(" 按 query 检索或按 message_index 分页展开。]\n")
         }
 
-        val subagentsBlock = subagentsDigestProvider?.invoke()?.trim().orEmpty()
-        val combinedSummaryContent = buildString {
-            append(archiveHeader)
-            append(summaryResult.summary)
-            if (subagentsBlock.isNotEmpty()) {
-                append("\n\n[当前会话已持久化的子智能体索引（可通过 subagent 的 resume 参数按 ID 续接）：]\n")
-                append(subagentsBlock)
-            }
-        }
-
         val result = buildList {
             for (index in 0 until systemCount) add(messages[index])
             add(
                 AgentMessage.assistant(
-                    content = combinedSummaryContent,
+                    content = "$archiveHeader${summaryResult.summary}",
                     summaryMeta = AgentCompactionSummaryMeta(
                         archiveId = archiveId,
                         compactedUserTurns = covered,
@@ -181,7 +172,7 @@ internal class AgentContextCompactor(
             }
         }
 
-        if (estimatedContextSize(result) >= estimatedContextSize(messages)) {
+        if (estimatedContextSize(result, sensitiveIds) >= estimatedContextSize(messages, sensitiveIds)) {
             throw failure(
                 "CONTEXT_NO_REDUCTION",
                 AppStrings.get(R.string.compactor_err_no_reduction, "摘要未能缩小上下文，原始上下文已保留。"),
@@ -293,8 +284,8 @@ internal class AgentContextCompactor(
             message
         }
 
-    private fun estimatedContextSize(messages: List<AgentMessage>): Int =
-        AgentConversationCodec.encodedSize(AgentConversationCodec.transcript(messages, 0))
+    private fun estimatedContextSize(messages: List<AgentMessage>, sensitiveIds: Set<String>): Int =
+        AgentConversationCodec.encodedSize(AgentConversationCodec.transcript(messages, 0, sensitiveIds))
 
     companion object {
         private val ARCHIVE_ID_REGEX = Regex("^fold-(\\d+)$")

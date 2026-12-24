@@ -43,7 +43,8 @@ internal object AgentToolRequirements {
             "character_memory_get", "character_memory_write",
             "skills_list", "skills_read", "skills_read_resource", "skills_list_curated",
             "skills_inspect_github", "skills_install_from_github",
-            "generate_image",
+            "generate_image", "plugin_list", "plugin_validate", "plugin_stage_install",
+            "ask_user_question", "update_task_list", "handoff_to_executor", "report_to_planner",
         )
         register(
             RootRequirement.PARTIAL,

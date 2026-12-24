@@ -1,9 +1,9 @@
 package io.github.mangi.eta.agent.model.provider
 
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.device.AgentDeviceProfile
 import io.github.mangi.eta.agent.runtime.ipc.AgentEvent
 import io.github.mangi.eta.agent.runtime.AgentRunController
-import io.github.mangi.eta.agent.device.AgentDeviceProfile
 import io.github.mangi.eta.agent.memory.AgentMemoryContext
 import io.github.mangi.eta.agent.skill.SkillContext
 import io.github.mangi.eta.agent.roleplay.RoleplayRunContext
@@ -32,15 +32,15 @@ import org.json.JSONObject
 import io.github.mangi.eta.agent.model.AgentContextSnapshot
 import io.github.mangi.eta.agent.model.AgentConversationCodec
 import io.github.mangi.eta.agent.model.AgentLoop
+import io.github.mangi.eta.agent.model.AgentLoopGuard
 import io.github.mangi.eta.agent.model.AgentMessage
 import io.github.mangi.eta.agent.model.AgentPromptBuilder
 import io.github.mangi.eta.agent.model.AgentToolBatchRecovery
 import io.github.mangi.eta.agent.model.AgentToolDefinition
+import io.github.mangi.eta.agent.model.AgentToolProfile
 import io.github.mangi.eta.agent.model.AssistantScreenContextProjection
 import io.github.mangi.eta.agent.model.catalog.AgentToolCatalog
 import io.github.mangi.eta.agent.model.format.AgentTraceFormatter
-import io.github.mangi.eta.agent.model.format.CitationSource
-import io.github.mangi.eta.agent.subagent.SubagentActivitySnapshot
 
 internal object AgentModelClient {
     private val json = Json {
@@ -130,42 +130,54 @@ internal object AgentModelClient {
         extraSystemContext: String = "",
         deviceProfile: AgentDeviceProfile? = null,
         toolFilter: ((JSONArray) -> JSONArray)? = null,
-        maxRounds: Int? = null,
-        repeatToolBreakerEnabled: Boolean = false,
-        subagentsDigestProvider: (() -> String)? = null,
-        onForkHistoryProviderReady: ((() -> List<ConversationMessage>) -> Unit)? = null,
         onContextSnapshot: (AgentContextSnapshot) -> Unit = {},
         onTranscript: (List<ConversationMessage>) -> Unit = {},
-        onEvent: (AgentEvent) -> Unit = {}
+        loopGuardConfig: AgentLoopGuard.Config? = null,
+        emitLoopGuardHardStopToUser: Boolean = true,
+        externalSteeringPending: (() -> Boolean)? = null,
+        earlyStopToolName: String? = null,
+        onLoopStopMeta: ((AgentLoop.StopMeta) -> Unit)? = null,
+        onEvent: (AgentEvent) -> Unit = {},
     ): ModelResponse.Text {
         config.validate()
+        val activeProfile = AgentToolProfile.fromWireValue(config.toolProfile)
+        val effectiveConfig = if (activeProfile == AgentToolProfile.PURE_CHAT) {
+            config.copy(hostedWebSearchEnabled = false)
+        } else {
+            config
+        }
         val initialCapabilities = capabilitiesProvider()
         fun toolsFor(capabilities: AgentToolCapabilities): List<AgentToolDefinition> {
-            if (rewriteReply) return emptyList()
+            if (rewriteReply || activeProfile == AgentToolProfile.PURE_CHAT) return emptyList()
             val tools = AgentToolCatalog.build(
-                terminalTools = config.terminalTools,
-                browserTools = config.browserTools,
-                deviceDirectTools = config.deviceDirectTools,
-                deviceSensitiveReadTools = config.deviceSensitiveReadTools,
-                deviceSensitiveActionTools = config.deviceSensitiveActionTools,
+                terminalTools = effectiveConfig.terminalTools,
+                browserTools = effectiveConfig.browserTools,
+                deviceDirectTools = effectiveConfig.deviceDirectTools,
+                deviceSensitiveReadTools = effectiveConfig.deviceSensitiveReadTools,
+                deviceSensitiveActionTools = effectiveConfig.deviceSensitiveActionTools,
                 skillGitHubDiscovery = true,
                 skillGitHubInstall = true,
                 memoryTools = memoryContext.enabled,
                 memoryWritable = roleplayContext == null,
                 capabilities = capabilities,
-                localWebSearch = !config.usesHostedWebSearch,
+                localWebSearch = !effectiveConfig.usesHostedWebSearch,
                 disabledTools = Prefs.disabledTools(),
             )
             for (index in 0 until additionalTools.length()) {
                 tools.put(additionalTools.opt(index))
             }
             val filtered = toolFilter?.invoke(tools) ?: tools
-            return AgentToolDefinition.fromJsonArray(filtered)
+            val profiled = activeProfile.filterTools(filtered)
+            return AgentToolDefinition.fromJsonArray(profiled)
         }
         val tools = toolsFor(initialCapabilities)
-        val initialVisibleToolNames = if (rewriteReply) emptySet() else tools.mapTo(mutableSetOf()) { it.name }
+        val initialVisibleToolNames = if (rewriteReply || activeProfile == AgentToolProfile.PURE_CHAT) {
+            emptySet()
+        } else {
+            tools.mapTo(mutableSetOf()) { it.name }
+        }
         val initialSystemMessages = AgentPromptBuilder.buildSystemMessages(
-            config = config,
+            config = effectiveConfig,
             skillContext = skillContext,
             memoryContext = memoryContext,
             rootAvailable = initialCapabilities.rootAvailable,
@@ -219,20 +231,24 @@ internal object AgentModelClient {
             val capabilities = capabilitiesProvider()
             if (capabilities.rootAvailable != promptRootAvailable) {
                 publishedTools = toolsFor(capabilities)
-                val visibleNames = if (rewriteReply) emptySet() else publishedTools.mapTo(mutableSetOf()) { it.name }
+                val visibleNames = if (rewriteReply || activeProfile == AgentToolProfile.PURE_CHAT) {
+                    emptySet()
+                } else {
+                    publishedTools.mapTo(mutableSetOf()) { it.name }
+                }
                 val systemMessages = AgentPromptBuilder.buildSystemMessages(
-                    config,
-                    skillContext,
-                    memoryContext,
-                    capabilities.rootAvailable,
-                    roleplayContext,
-                    executionContext,
-                    extraSystemContext,
+                    config = effectiveConfig,
+                    skillContext = skillContext,
+                    memoryContext = memoryContext,
+                    rootAvailable = capabilities.rootAvailable,
+                    roleplayContext = roleplayContext,
+                    executionContext = executionContext,
+                    extraSystemContext = extraSystemContext,
                     deviceProfile = deviceProfile,
                     visibleToolNames = visibleNames,
                 )
                 for (index in systemMessages.indices) {
-                    if (index < systemCount) messages[index] = systemMessages[index]
+                    messages[index] = systemMessages[index]
                 }
                 promptRootAvailable = capabilities.rootAvailable
                 return publishedTools
@@ -251,7 +267,7 @@ internal object AgentModelClient {
             onContextSnapshot = if (rewriteReply) ({ _ -> }) else onContextSnapshot,
             onTranscript = onTranscript,
             sessionId = sessionId,
-            config = config,
+            config = effectiveConfig,
             messages = messages,
             tools = tools,
             provider = provider,
@@ -278,11 +294,15 @@ internal object AgentModelClient {
             roleplayContext = roleplayContext,
             initialSupplementIndex = initialSupplementIndex,
             toolsForRound = ::toolsForRound,
-            maxRounds = maxRounds,
-            repeatToolBreakerEnabled = repeatToolBreakerEnabled,
-            subagentsDigestProvider = subagentsDigestProvider,
+            loopGuard = when {
+                rewriteReply || activeProfile == AgentToolProfile.PURE_CHAT -> null
+                loopGuardConfig != null -> AgentLoopGuard(loopGuardConfig)
+                else -> AgentLoopGuard()
+            },
+            emitLoopGuardHardStopToUser = emitLoopGuardHardStopToUser,
+            externalSteeringPending = externalSteeringPending,
+            earlyStopToolName = earlyStopToolName,
         )
-        onForkHistoryProviderReady?.invoke(loop::completedHistoryForFork)
         val result = try {
             if (compactOnly) loop.compactOnly() else loop.run()
         } catch (throwable: Throwable) {
@@ -290,18 +310,23 @@ internal object AgentModelClient {
                 cause = throwable,
                 contextSnapshot = if (rewriteReply) null else loop.contextSnapshot(),
                 reasoningContent = loop.reasoningSnapshot(),
-                transcript = AgentToolBatchRecovery.completeInterrupted(
-                    AgentConversationCodec.transcript(transcript, 0),
-                ),
+                transcript = AgentToolBatchRecovery.completeInterrupted(AgentConversationCodec.transcript(
+                    transcript,
+                    0,
+                    loop.sensitiveToolCallIdsSnapshot(),
+                )),
             )
         }
+        onLoopStopMeta?.invoke(result.stopMeta)
         return ModelResponse.Text(
             content = result.content,
             contextSnapshot = if (rewriteReply) null else loop.contextSnapshot(),
             reasoningContent = result.reasoningContent,
-            transcript = AgentConversationCodec.transcript(transcript, 0),
-            stopReason = result.stopReason,
-            sources = result.sources,
+            transcript = AgentConversationCodec.transcript(
+                transcript,
+                0,
+                result.sensitiveToolCallIds,
+            ),
         )
     }
 
@@ -407,6 +432,8 @@ internal object AgentModelClient {
         val customBody: List<CustomBody> = emptyList(),
         val autoCompactionEnabled: Boolean = Prefs.Keys.BOOLEAN_DEFAULTS.getValue(Prefs.Keys.AGENT_AUTO_COMPACTION_ENABLED),
         val subagentTools: Boolean = Prefs.Keys.BOOLEAN_DEFAULTS.getValue(Prefs.Keys.AGENT_SUBAGENT_ENABLED),
+        val toolProfile: String = Prefs.toolProfile(),
+        val orchestratorEnabled: Boolean = Prefs.isEnabled(Prefs.Keys.AGENT_ORCHESTRATOR_ENABLED),
         val authMode: String = ProviderAuthModes.API_KEY,
     ) {
         val usesHostedWebSearch: Boolean
@@ -460,6 +487,11 @@ internal object AgentModelClient {
     data class ToolResult(
         val content: String,
         val images: List<ModelImage> = emptyList(),
+        /**
+         * 敏感结果仍会供当前 Agent loop 使用，但工具参数与原始结果不会进入持久会话。
+         * 最终 assistant 自己组织的答复不受此标记影响。
+         */
+        val sensitive: Boolean = false,
         val command: String? = null,
     )
 
@@ -481,9 +513,6 @@ internal object AgentModelClient {
             val reasoningContent: String = "",
             val transcript: List<ConversationMessage> = emptyList(),
             val contextSnapshot: AgentContextSnapshot? = null,
-            val stopReason: String = SubagentActivitySnapshot.STOP_COMPLETED,
-            val sources: List<CitationSource> = emptyList(),
-            val hasSensitiveReads: Boolean = false,
         ) : ModelResponse
     }
 

@@ -8,7 +8,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +43,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -59,14 +65,20 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.model.AgentFileReference
 import io.github.mangi.eta.agent.model.AgentFileReferenceKind
+import io.github.mangi.eta.agent.model.AgentToolProfile
+import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.ui.model.PendingFileReferenceUi
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
@@ -88,7 +100,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Image
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.LocalWindowComponentFrame
 import io.github.mangi.eta.ui.components.DialogActions
 import io.github.mangi.eta.ui.components.TopLayer
@@ -191,6 +202,10 @@ internal fun rememberInputBarPopupLayout(
 internal fun AgentAttachmentPickerButton(
     glassBackdrop: Backdrop?,
     inputContainerTopPx: Float,
+    toolProfile: AgentToolProfile = AgentToolProfile.fromWireValue(Prefs.toolProfile()),
+    onToolProfileSelected: (AgentToolProfile) -> Unit = {},
+    orchestratorEnabled: Boolean = Prefs.orchestratorEnabled(),
+    onOrchestratorEnabledChange: (Boolean) -> Unit = {},
     onAttachImage: (String) -> Unit,
     onAttachFiles: (List<String>) -> Unit,
     onAttachFolder: (String) -> Unit,
@@ -305,6 +320,19 @@ internal fun AgentAttachmentPickerButton(
                     )
                 },
             ) {
+                ToolProfileSegmentedSection(
+                    selected = toolProfile,
+                    onSelect = { profile ->
+                        onToolProfileSelected(profile)
+                    },
+                )
+                OrchestratorToggleRow(
+                    checked = orchestratorEnabled,
+                    enabled = toolProfile != AgentToolProfile.PURE_CHAT,
+                    onToggle = { next ->
+                        onOrchestratorEnabledChange(next)
+                    },
+                )
                 options.forEachIndexed { index, option ->
                     GlassPopupItem(
                         text = option,
@@ -562,4 +590,175 @@ internal class InputPopupPositionProvider(
     }
 
     override fun getMargins(): PaddingValues = PaddingValues(vertical = ChatInputPopupMargin)
+}
+
+private fun AgentToolProfile.displayLabel(): String = when (this) {
+    AgentToolProfile.ALL -> "全能"
+    AgentToolProfile.FOCUS_DEV -> "开发"
+    AgentToolProfile.PURE_CHAT -> "纯聊"
+}
+
+@Composable
+private fun ToolProfileSegmentedSection(
+    selected: AgentToolProfile,
+    onSelect: (AgentToolProfile) -> Unit,
+) {
+    val activeDesc = when (selected) {
+        AgentToolProfile.ALL -> stringResource(R.string.tool_profile_all_desc)
+        AgentToolProfile.FOCUS_DEV -> stringResource(R.string.tool_profile_focus_dev_desc)
+        AgentToolProfile.PURE_CHAT -> stringResource(R.string.tool_profile_pure_chat_desc)
+    }
+    val segments = listOf(
+        AgentToolProfile.ALL to stringResource(R.string.tool_profile_all_short),
+        AgentToolProfile.FOCUS_DEV to stringResource(R.string.tool_profile_focus_dev_short),
+        AgentToolProfile.PURE_CHAT to stringResource(R.string.tool_profile_pure_chat_short),
+    )
+    val trackShape = RoundedCornerShape(14.dp)
+    val pillShape = RoundedCornerShape(11.dp)
+    val onSurface = MiuixTheme.colorScheme.onSurface
+    val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val trackBg = MiuixTheme.colorScheme.surfaceContainerHigh
+    val selectedBg = MiuixTheme.colorScheme.surfaceContainer
+    val outline = MiuixTheme.colorScheme.outline
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.tool_profile_section_title),
+                style = MiuixTheme.textStyles.footnote1.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = secondary,
+                maxLines = 1,
+            )
+            Text(
+                text = activeDesc,
+                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.sp),
+                color = secondary.copy(alpha = 0.78f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(trackShape)
+                .background(trackBg, trackShape)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            segments.forEach { (profile, label) ->
+                val isSelected = selected == profile
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(pillShape)
+                        .then(
+                            if (isSelected) {
+                                Modifier
+                                    .background(selectedBg, pillShape)
+                                    .border(0.5.dp, outline.copy(alpha = 0.35f), pillShape)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .clickable(role = Role.RadioButton) { onSelect(profile) }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = MiuixTheme.textStyles.footnote1.copy(
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                        color = if (isSelected) onSurface else secondary,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrchestratorToggleRow(
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    val active = checked && enabled
+    val primary = MiuixTheme.colorScheme.primary
+    val onSurface = MiuixTheme.colorScheme.onSurface
+    val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val trackBg = MiuixTheme.colorScheme.surfaceContainerHigh
+    val rowShape = RoundedCornerShape(12.dp)
+    val contentAlpha = if (enabled) 1f else 0.45f
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .clip(rowShape)
+            .background(
+                color = if (active) primary.copy(alpha = 0.08f) else trackBg.copy(alpha = 0.65f),
+                shape = rowShape,
+            )
+            .border(
+                width = 0.5.dp,
+                color = if (active) primary.copy(alpha = 0.28f) else MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
+                shape = rowShape,
+            )
+            .clickable(enabled = enabled, role = Role.Switch) { onToggle(!checked) }
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.orchestrator_mode_label),
+                style = MiuixTheme.textStyles.footnote1.copy(
+                    fontSize = 13.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+                color = (if (active) primary else onSurface).copy(alpha = contentAlpha),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(
+                    if (enabled) R.string.orchestrator_mode_desc else R.string.orchestrator_mode_disabled_pure_chat,
+                ),
+                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.sp),
+                color = secondary.copy(alpha = if (enabled) 0.85f else 0.55f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(width = 34.dp, height = 20.dp)
+                .clip(CircleShape)
+                .background((if (active) primary else secondary).copy(alpha = if (enabled) 1f else 0.5f), CircleShape)
+                .padding(2.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(if (active) Alignment.CenterEnd else Alignment.CenterStart)
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(MiuixTheme.colorScheme.surfaceContainer, CircleShape)
+                    .border(0.5.dp, MiuixTheme.colorScheme.outline.copy(alpha = 0.35f), CircleShape),
+            )
+        }
+    }
 }

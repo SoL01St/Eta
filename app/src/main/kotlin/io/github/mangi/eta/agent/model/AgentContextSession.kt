@@ -14,6 +14,7 @@ internal class AgentContextSession(
     private val operationId: String,
     private val provider: AgentProviderClient,
     private val runController: AgentRunController,
+    private val sensitiveIds: () -> Set<String>,
     private val onEvent: (AgentEvent) -> Unit,
     private val onContextSnapshot: (AgentContextSnapshot) -> Unit,
     private val transcriptSize: () -> Int = { 0 },
@@ -22,7 +23,6 @@ internal class AgentContextSession(
     private val mainSessionId: String = operationId,
     private val messageProjector: ((List<AgentMessage>) -> List<AgentMessage>)? = null,
     private val enableCacheReuse: Boolean = false,
-    private val subagentsDigestProvider: (() -> String)? = null,
     private val summaryRetry: io.github.mangi.eta.agent.model.provider.AgentModelRetry =
         AgentContextSummarizer.defaultRetry(),
 ) {
@@ -112,11 +112,11 @@ internal class AgentContextSession(
                 mainSessionId = mainSessionId,
                 messageProjector = messageProjector,
                 enableCacheReuse = enableCacheReuse,
-                subagentsDigestProvider = subagentsDigestProvider,
                 summaryRetry = summaryRetry,
             ).compactWithOutcome(
                 messages,
                 systemCount,
+                sensitiveIds(),
                 retainRecentTail = retainRecentTail,
             )
             val candidate = outcome.messages
@@ -155,7 +155,13 @@ internal class AgentContextSession(
                     errorDetail = modelFailure?.message.orEmpty(),
                 ),
             )
-            if (!final) throw failure
+            val guarded = PromptPurgeEngine.compactionGuardEnabled() && !isCancellation(failure)
+            if (!final && !guarded) throw failure
+            if (guarded) {
+                // 压缩兜底：保留原上下文继续本轮，不因摘要失败中断整轮对话。
+                committedSnapshot = createSnapshot(messages)
+                return
+            }
             // 已完成的回答仍成功交付；完整快照随终态 outbox 保存，不依赖先前检查点写入成功。
             committedSnapshot = createSnapshot(messages)
         }
@@ -164,7 +170,13 @@ internal class AgentContextSession(
     private fun durableHistory(source: List<AgentMessage>): List<AgentModelClient.ConversationMessage> {
         val durable = source.subList(systemCount, source.size)
             .filterNot { it is AgentMessage.User && it.isTransientObservation }
-        return AgentConversationCodec.transcript(durable, 0)
+        return AgentConversationCodec.transcript(durable, 0, sensitiveIds())
+    }
+
+    private fun isCancellation(failure: Throwable): Boolean {
+        if (failure is kotlinx.coroutines.CancellationException) return true
+        val text = "${failure.javaClass.simpleName} ${failure.message.orEmpty()}".lowercase()
+        return text.contains("cancel") || text.contains("取消")
     }
 
     private companion object {

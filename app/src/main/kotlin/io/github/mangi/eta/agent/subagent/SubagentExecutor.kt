@@ -307,7 +307,9 @@ internal class SubagentExecutor(
                 }
             }
 
-            val response = AgentModelClient.complete(
+            SubagentDepth.enter()
+            val response = try {
+                AgentModelClient.complete(
                 config = resolvedConfig,
                 prompt = effectiveUserPrompt,
                 toolExecutor = guardedToolExecutor,
@@ -325,18 +327,19 @@ internal class SubagentExecutor(
                 extraSystemContext = extraSystemContext,
                 deviceProfile = deviceProfile,
                 toolFilter = parentToolFilter,
-                maxRounds = settings.effectiveMaxSteps,
-                repeatToolBreakerEnabled = true,
                 onEvent = { childEvent ->
                     val force = tracker.onChildEvent(childEvent)
                     publishSnapshot(force = force)
                 },
-            )
+                )
+            } finally {
+                SubagentDepth.exit()
+            }
 
             val updatedHistory = record.history +
                 AgentModelClient.buildUserHistoryMessage(effectiveUserPrompt, emptyList()) +
                 response.transcript
-            val stopReason = response.stopReason.ifBlank { SubagentActivitySnapshot.STOP_COMPLETED }
+            val stopReason = SubagentActivitySnapshot.STOP_COMPLETED
             tracker.markCompleted(response.content, stopReason)
             SubagentSessionStore.settle(
                 context = appContext,
@@ -354,7 +357,7 @@ internal class SubagentExecutor(
                 errorText = null,
                 usage = tracker.currentUsage(),
                 totalToolSteps = tracker.toolCount(),
-                hasSensitiveReads = response.hasSensitiveReads,
+                hasSensitiveReads = false,
             )
             val terminalSnapshot = publishSnapshot(force = true)
 
@@ -371,7 +374,7 @@ internal class SubagentExecutor(
                     stopReason = stopReason,
                     toolCalls = tracker.toolCount(),
                     summary = response.content,
-                    sources = response.sources,
+                    sources = emptyList(),
                     startedJobs = backgroundJobs,
                 ),
                 command = terminalSnapshot,

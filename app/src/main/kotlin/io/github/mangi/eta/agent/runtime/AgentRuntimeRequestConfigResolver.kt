@@ -41,6 +41,8 @@ internal object AgentRuntimeRequestConfigResolver {
             deviceSensitiveReadTools = entry.deviceSensitiveReadTools,
             deviceSensitiveActionTools = entry.deviceSensitiveActionTools,
             subagentTools = entry.subagentTools,
+            orchestratorEnabled = entry.orchestratorEnabled,
+            toolProfile = entry.toolProfile,
             thinkingEnabled = effort.enablesReasoning,
             reasoningEffort = effort,
             autoCompactionEnabled = runtimeConfig.autoCompactionEnabled && entry.autoCompactionEnabled,

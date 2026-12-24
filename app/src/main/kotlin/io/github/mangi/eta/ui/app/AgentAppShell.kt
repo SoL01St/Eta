@@ -125,6 +125,7 @@ internal fun AgentAppShell(
     onOpenPermissions: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenModelProviders: () -> Unit,
+    onOpenSkills: () -> Unit = {},
     modifier: Modifier = Modifier,
     homeTitle: String? = null,
     homeCharacter: RoleplayChatUi? = null,
@@ -232,6 +233,7 @@ internal fun AgentAppShell(
                 onConversationsMoveToProject = onConversationsMoveToProject,
                 onOpenSettings = onOpenSettings,
                 onOpenModelProviders = onOpenModelProviders,
+                onOpenSkills = onOpenSkills,
                 onOpenScheduledTasks = onOpenScheduledTasks,
                 onOpenPermissions = onOpenPermissions,
                 hasPermissionAttention = hasPermissionAttention,
@@ -531,6 +533,10 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
     is AppRoute.ImageGenSettings -> stringResource(R.string.image_gen_settings_title)
     is AppRoute.ImageGenGallery -> stringResource(R.string.image_gen_gallery_title)
     is AppRoute.Skills -> stringResource(R.string.route_skills)
+    is AppRoute.Plugins -> stringResource(R.string.route_plugins)
+    is AppRoute.PromptPurge -> stringResource(R.string.prompt_purge_title)
+    is AppRoute.PluginDetail -> stringResource(R.string.route_plugin_detail)
+    is AppRoute.PluginPanel -> stringResource(R.string.route_plugin_panel)
     is AppRoute.ScheduledTasks -> stringResource(R.string.route_scheduled_tasks)
     is AppRoute.ScheduledTaskDetail -> stringResource(R.string.route_scheduled_task_detail)
     is AppRoute.ScheduledTaskEditor -> stringResource(
@@ -559,6 +565,7 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
     is AppRoute.SharedFolders -> stringResource(R.string.route_shared_folders)
     is AppRoute.LinuxFiles -> stringResource(R.string.route_linux_files)
     is AppRoute.ModelProviders -> stringResource(R.string.route_model_providers)
+    is AppRoute.TokenUsage -> stringResource(R.string.token_usage_title)
     is AppRoute.CommunityCatalog -> stringResource(R.string.catalog_i18n_title)
     is AppRoute.CommunityCatalogProvider -> stringResource(R.string.catalog_i18n_select_models)
     is AppRoute.McpServers -> stringResource(R.string.route_mcp_servers)

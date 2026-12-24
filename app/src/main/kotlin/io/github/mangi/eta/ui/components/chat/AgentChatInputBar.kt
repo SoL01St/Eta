@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -80,6 +81,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.mangi.eta.config.Prefs
+import io.github.mangi.eta.agent.model.AgentToolProfile
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.model.ReasoningEffort
 import io.github.mangi.eta.data.repository.SpeechSettingsRepository
@@ -171,6 +174,8 @@ internal fun AgentChatInputBar(
     modifier: Modifier = Modifier,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    var currentToolProfile by remember { mutableStateOf(AgentToolProfile.fromWireValue(Prefs.toolProfile())) }
+    var currentOrchestratorEnabled by remember { mutableStateOf(Prefs.orchestratorEnabled()) }
     val hapticFeedback = LocalHapticFeedback.current
     val focusRequester = remember { FocusRequester() }
     val textFieldState = rememberTextFieldState(initialText = input)
@@ -466,6 +471,20 @@ internal fun AgentChatInputBar(
                             AgentAttachmentPickerButton(
                                 glassBackdrop = glassBackdrop,
                                 inputContainerTopPx = inputContainerTopPx,
+                                toolProfile = currentToolProfile,
+                                onToolProfileSelected = { profile ->
+                                    Prefs.setToolProfile(profile.wireValue)
+                                    currentToolProfile = profile
+                                    if (profile == AgentToolProfile.PURE_CHAT) {
+                                        Prefs.setOrchestratorEnabled(false)
+                                        currentOrchestratorEnabled = false
+                                    }
+                                },
+                                orchestratorEnabled = currentOrchestratorEnabled,
+                                onOrchestratorEnabledChange = { enabled ->
+                                    Prefs.setOrchestratorEnabled(enabled)
+                                    currentOrchestratorEnabled = enabled
+                                },
                                 onAttachImage = onAttachImage,
                                 onAttachFiles = onAttachFiles,
                                 onAttachFolder = onAttachFolder,

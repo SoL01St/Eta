@@ -1,4 +1,5 @@
 [versions]
+materialIcons = "1.7.8"
 ndk = "30.0.16248370"
 agp = "9.5.3"
 kotlin = "2.5.0"
@@ -31,6 +32,7 @@ commonsCompress = "1.28.0"
 xz = "1.12"
 
 [libraries]
+material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended", version.ref = "materialIcons" }
 kotlin-gradle-plugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
 commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
 xz = { group = "org.tukaani", name = "xz", version.ref = "xz" }

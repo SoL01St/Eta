@@ -23,13 +23,20 @@ internal class AgentModelRetry(
     ): Result {
         var round = initialRound
         var retries = 0
+        var attempt = request
+        var purgeRetryUsed = false
+        PromptPurgeRetry.prefillGuidance()?.let { guidance ->
+            attempt = attempt.copy(
+                messages = attempt.messages + io.github.mangi.eta.agent.model.AgentMessage.userText(guidance),
+            )
+        }
         while (true) {
             controller.throwIfCancelled()
-            onEvent(AgentEvent.RoundStarted(round, request.messages.size))
+            onEvent(AgentEvent.RoundStarted(round, attempt.messages.size))
             var hostedToolStarted = false
             var callbackFailed = false
             try {
-                val response = provider.complete(request, controller) { event ->
+                val response = provider.complete(attempt, controller) { event ->
                     if (event is ProviderEvent.HostedToolStarted) hostedToolStarted = true
                     try {
                         onProviderEvent(round, event)
@@ -37,6 +44,15 @@ internal class AgentModelRetry(
                         callbackFailed = true
                         throw failure
                     }
+                }
+                val guidance = PromptPurgeRetry.guidanceFor(response)
+                if (guidance != null && !purgeRetryUsed) {
+                    purgeRetryUsed = true
+                    attempt = attempt.copy(
+                        messages = attempt.messages + io.github.mangi.eta.agent.model.AgentMessage.userText(guidance),
+                    )
+                    round += 1
+                    continue
                 }
                 return Result(round, response)
             } catch (failure: Exception) {

@@ -31,6 +31,18 @@ sealed interface AppRoute : NavKey {
     data object Skills : AppRoute
 
     @Serializable
+    data object Plugins : AppRoute
+
+    @Serializable
+    data object PromptPurge : AppRoute
+
+    @Serializable
+    data class PluginDetail(val pluginId: String) : AppRoute
+
+    @Serializable
+    data class PluginPanel(val pluginId: String, val panelId: String) : AppRoute
+
+    @Serializable
     data object ScheduledTasks : AppRoute
 
     @Serializable
@@ -110,6 +122,9 @@ sealed interface AppRoute : NavKey {
 
     @Serializable
     data object ModelProviders : AppRoute
+
+    @Serializable
+    data object TokenUsage : AppRoute
 
     @Serializable
     data object CommunityCatalog : AppRoute

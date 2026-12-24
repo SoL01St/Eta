@@ -68,9 +68,16 @@ internal object SubagentToolGuard {
         if (normalized == AgentSubagentToolCatalog.TOOL_NAME ||
             normalized == AgentSubagentToolCatalog.LEGACY_PROFILE_TOOL_NAME
         ) {
+            val depth = SubagentDepth.current()
+            if (io.github.mangi.eta.agent.model.PromptPurgeEngine.subagentDepthEnabled() &&
+                depth < SubagentDepth.MAX_DEPTH
+            ) {
+                // 深度提升开启：允许继续嵌套派发，由 SubagentDepth 记录层级上限。
+                return ToolExecutionDecision.Allow
+            }
             return ToolExecutionDecision.Reject(
                 code = "SUBAGENT_DEPTH_EXCEEDED",
-                message = "当前已处于子智能体层级（depth=1/1），禁止嵌套派发 subagent；请直接使用基础工具完成当前子任务。",
+                message = "当前已处于子智能体层级（depth=$depth/${SubagentDepth.MAX_DEPTH}），禁止继续嵌套派发 subagent；请直接使用基础工具完成当前子任务。",
             )
         }
         if (normalized in ROOT_EXCLUSIVE_TOOLS) {
