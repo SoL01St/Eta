@@ -81,3 +81,6 @@
 -keep class * implements io.github.mangi.eta.agent.plugin.js.QuickJsNativeBridge$HostBridge {
     public java.lang.String call(java.lang.String, java.lang.String);
 }
+-keep class io.github.mangi.eta.agent.context.DmpSqliteQueryMain {
+    public static void main(java.lang.String[]);
+}

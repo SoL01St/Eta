@@ -84,6 +84,7 @@ fun ConversationSidePaneScaffold(
     onConversationTogglePin: (ConversationSummaryUi) -> Unit,
     onConversationRename: (ConversationSummaryUi) -> Unit,
     onConversationExport: (ConversationSummaryUi) -> Unit,
+    onConversationCopyId: (ConversationSummaryUi) -> Unit = {},
     onConversationDelete: (ConversationSummaryUi) -> Unit,
     onConversationsDelete: (List<ConversationSummaryUi>, () -> Unit) -> Unit = { _, _ -> },
     onCreateProject: () -> Unit = {},
@@ -239,6 +240,7 @@ fun ConversationSidePaneScaffold(
                             onConversationTogglePin = onConversationTogglePin,
                             onConversationRename = onConversationRename,
                             onConversationExport = onConversationExport,
+                            onConversationCopyId = onConversationCopyId,
                             onConversationDelete = onConversationDelete,
                             onConversationsDelete = onConversationsDelete,
                             onCreateProject = onCreateProject,
@@ -256,6 +258,9 @@ fun ConversationSidePaneScaffold(
                             onOpenScheduledTasks = onOpenScheduledTasks,
                             onOpenAllInGateway = onOpenAllInGateway,
                             onOpenPermissions = onOpenPermissions,
+                            onRequestCloseDrawer = {
+                                if (!isDocked) closePane()
+                            },
                             showEdgeBorder = !isDocked,
                             modifier = Modifier
                                 .focusProperties { onEnter = { if (!isPanelRevealed) cancelFocusChange() } }

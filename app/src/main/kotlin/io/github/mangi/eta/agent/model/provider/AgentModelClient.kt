@@ -130,6 +130,10 @@ internal object AgentModelClient {
         extraSystemContext: String = "",
         deviceProfile: AgentDeviceProfile? = null,
         toolFilter: ((JSONArray) -> JSONArray)? = null,
+        maxRounds: Int? = null,
+        repeatToolBreakerEnabled: Boolean = false,
+        subagentsDigestProvider: (() -> String)? = null,
+        onForkHistoryProviderReady: ((() -> List<ConversationMessage>) -> Unit)? = null,
         onContextSnapshot: (AgentContextSnapshot) -> Unit = {},
         onTranscript: (List<ConversationMessage>) -> Unit = {},
         loopGuardConfig: AgentLoopGuard.Config? = null,
@@ -294,6 +298,9 @@ internal object AgentModelClient {
             roleplayContext = roleplayContext,
             initialSupplementIndex = initialSupplementIndex,
             toolsForRound = ::toolsForRound,
+            maxRounds = maxRounds,
+            repeatToolBreakerEnabled = repeatToolBreakerEnabled,
+            subagentsDigestProvider = subagentsDigestProvider,
             loopGuard = when {
                 rewriteReply || activeProfile == AgentToolProfile.PURE_CHAT -> null
                 loopGuardConfig != null -> AgentLoopGuard(loopGuardConfig)
@@ -303,6 +310,7 @@ internal object AgentModelClient {
             externalSteeringPending = externalSteeringPending,
             earlyStopToolName = earlyStopToolName,
         )
+        onForkHistoryProviderReady?.invoke(loop::completedHistoryForFork)
         val result = try {
             if (compactOnly) loop.compactOnly() else loop.run()
         } catch (throwable: Throwable) {

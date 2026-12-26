@@ -49,6 +49,10 @@ internal object AgentToolCatalog {
             )
             AgentPluginToolCatalog.appendTo(tools)
             if (memoryTools) AgentMemoryToolCatalog.appendTo(tools, writable = memoryWritable)
+            if (memoryTools) {
+                AgentMemoryToolCatalog.appendTo(tools, writable = memoryWritable)
+                AgentMindToolCatalog.appendTo(tools, writable = memoryWritable)
+            }
             if (terminalTools) {
                 AgentFileVisionToolCatalog.appendTo(tools)
                 AgentTerminalToolCatalog.appendTo(tools)

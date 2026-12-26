@@ -8,6 +8,7 @@ import io.github.mangi.eta.agent.runtime.AgentRunController
 import io.github.mangi.eta.agent.runtime.AgentTokenUsage
 import io.github.mangi.eta.agent.roleplay.RoleplayRunContext
 import io.github.mangi.eta.agent.subagent.AgentSubagentToolCatalog
+import io.github.mangi.eta.agent.subagent.SubagentActivitySnapshot
 import io.github.mangi.eta.core.AppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -62,6 +63,9 @@ internal class AgentLoop(
     private val emitLoopGuardHardStopToUser: Boolean = true,
     private val externalSteeringPending: (() -> Boolean)? = null,
     private val earlyStopToolName: String? = null,
+    private val maxRounds: Int? = null,
+    private val repeatToolBreakerEnabled: Boolean = false,
+    subagentsDigestProvider: (() -> String)? = null,
 ) {
     enum class StopKind {
         COMPLETED,
@@ -95,6 +99,7 @@ internal class AgentLoop(
     private val thinkingBlockStartMs = mutableMapOf<Pair<Int, Int>, Long>()
     private val sensitiveToolCallIds = linkedSetOf<String>()
     private val toolBatchLock = Any()
+    private var lastBalancedMessageEnd: Int = messages.size
     private var pendingToolImageMessage: AgentMessage.User? = null
     private var pendingToolResultImages = emptyMap<String, List<AgentModelClient.ModelImage>>()
     private val turnMetrics = TurnMetricsAccumulator()
@@ -110,8 +115,12 @@ internal class AgentLoop(
         mainSessionId = sessionId,
         messageProjector = { source -> roleplayContext?.projectMessages(source) ?: source },
         enableCacheReuse = true,
+        subagentsDigestProvider = subagentsDigestProvider,
     )
     private var supplementIndex = initialSupplementIndex
+    private var forcedWrapUpReason: String? = null
+    private var lastToolBatchSignature: String? = null
+    private var consecutiveIdenticalBatches = 0
 
     fun contextSnapshot(): AgentContextSnapshot? = context.snapshot()
 
@@ -202,6 +211,9 @@ internal class AgentLoop(
             val completedRound = try {
                 var resolvedRound: AgentModelRetry.Result? = null
                 while (resolvedRound == null) {
+                    synchronized(toolBatchLock) {
+                        lastBalancedMessageEnd = messages.size
+                    }
                     val requestMessages = AssistantScreenContextProjection.project(
                         roleplayContext?.projectMessages(messages) ?: messages.toList(),
                     )
@@ -374,6 +386,9 @@ internal class AgentLoop(
                 accumulatedReasoning.append(assistantReasoning)
             }
 
+            synchronized(toolBatchLock) {
+                lastBalancedMessageEnd = messages.size
+            }
             appendMessage(assistantMessage.copy(messageId = "assistant-$operationId-$round"))
             if (assistantMessage.textContent.isNotBlank()) {
                 lastAssistantText = assistantMessage.textContent
@@ -401,6 +416,31 @@ internal class AgentLoop(
             }
 
             if (toolCalls.isNotEmpty()) {
+                if (forcedWrapUpReason != null) {
+                    toolCalls.forEach { call ->
+                        val rejected = rejectedToolOutcome(
+                            round = round,
+                            toolCall = call,
+                            code = "STEP_BUDGET_EXHAUSTED",
+                            message = "已进入收尾阶段，本次工具未执行",
+                        )
+                        appendMessage(AgentMessage.toolResult(rejected.call, rejected.result))
+                    }
+                    publishTranscript()
+                    val fallbackText = assistantMessage.textContent.trim().takeIf { it.isNotBlank() && it != "null" }
+                        ?: "已达到单次执行预算（$forcedWrapUpReason），请结合已完成的工具步骤或通过 resume 继续推进。"
+                    onEvent(AgentEvent.RunFinished(round = round, contentChars = fallbackText.length))
+                    val ids = sensitiveToolCallIds.toSet()
+                    return Result(
+                        content = fallbackText,
+                        reasoningContent = reasoningSnapshot(),
+                        sensitiveToolCallIds = ids,
+                        stopMeta = StopMeta(
+                            stopKind = StopKind.COMPLETED,
+                            sensitiveToolCallIds = ids,
+                        ),
+                    )
+                }
                 val outcomes = executeToolBatch(round, toolCalls, providerResponse.stopReason)
                 val awaitingQuestion = outcomes.firstOrNull { outcome ->
                     outcome.call.name == AgentUserQuestionToolCatalog.TOOL_NAME &&
@@ -431,6 +471,43 @@ internal class AgentLoop(
                 publishTranscript()
                 appendToolImages(round, outcomes)
                 publishTranscript()
+                if (repeatToolBreakerEnabled) {
+                    val signature = toolBatchSignature(toolCalls)
+                    if (signature == lastToolBatchSignature) {
+                        consecutiveIdenticalBatches += 1
+                    } else {
+                        lastToolBatchSignature = signature
+                        consecutiveIdenticalBatches = 1
+                    }
+                    if (consecutiveIdenticalBatches >= REPEAT_BREAKER_FORCE_WRAP_UP) {
+                        forcedWrapUpReason = SubagentActivitySnapshot.STOP_REPEAT_BREAKER
+                        appendMessageBeforePendingObservation(
+                            wrapUpReminderMessage(
+                                round = round,
+                                text = "系统提醒：检测到连续 $consecutiveIdenticalBatches 轮发起完全相同的工具调用仍未推进任务，已触发防空转熔断。" +
+                                    "下一轮严禁再调用任何工具，请立即用纯文本总结目前已确认的事实、阻塞原因与需要主 Agent 补充的条件。",
+                            ),
+                        )
+                    } else if (consecutiveIdenticalBatches == REPEAT_BREAKER_WARN_AT) {
+                        appendMessageBeforePendingObservation(
+                            wrapUpReminderMessage(
+                                round = round,
+                                text = "系统提醒：你已连续 $consecutiveIdenticalBatches 轮使用相同的工具与参数。请勿原样重试；请检查错误原因、调整查询参数、换用其他可用工具，或直接总结已知结论。",
+                            ),
+                        )
+                    }
+                }
+                val effectiveCap = maxRounds?.takeIf { it > 0 }
+                if (forcedWrapUpReason == null && effectiveCap != null && round + 1 >= effectiveCap) {
+                    forcedWrapUpReason = SubagentActivitySnapshot.STOP_MAX_STEPS
+                    appendMessageBeforePendingObservation(
+                        wrapUpReminderMessage(
+                            round = round,
+                            text = "系统提醒：即将到达当前子任务的单次步数预算上限（$effectiveCap 步）。" +
+                                "下一轮严禁再调用任何工具，请立即基于目前已取得的全部证据输出完整的阶段性交接报告：1. 已核实结论与关键数据；2. 未完成部分；3. 建议主 Agent 后续采取的动作。",
+                        ),
+                    )
+                }
                 if (awaitingQuestion != null) {
                     if (purpose.allowsTools) context.compact(final = true)
                     val summary = assistantMessage.textContent.trim().ifBlank {
@@ -605,7 +682,7 @@ internal class AgentLoop(
             }
 
             // assistant 已自然结束时再检查 steering。这样补充消息不会丢掉刚完成的回答。
-            if (purpose.allowsTools && appendPendingSteeringOrSeal()) {
+            if (purpose.allowsTools && forcedWrapUpReason == null && appendPendingSteeringOrSeal()) {
                 round += 1
                 continue
             }
@@ -756,6 +833,26 @@ internal class AgentLoop(
             messageId = "user-$operationId-supplement-${++supplementIndex}",
             origin = AgentUserTurnOrigin.STEERING,
         )
+
+    fun completedHistoryForFork(): List<AgentModelClient.ConversationMessage> = synchronized(toolBatchLock) {
+        val safeEnd = lastBalancedMessageEnd.coerceIn(systemCount, messages.size)
+        if (safeEnd <= systemCount) return emptyList()
+        val slice = messages.subList(systemCount, safeEnd)
+            .filterNot { it is AgentMessage.User && it.isTransientObservation }
+        AgentConversationCodec.transcript(slice, 0)
+    }
+
+    private fun wrapUpReminderMessage(round: Int, text: String): AgentMessage.User =
+        AgentMessage.userText(
+            text = text,
+            messageId = "user-$operationId-guard-$round-${++supplementIndex}",
+            origin = AgentUserTurnOrigin.STEERING,
+        )
+
+    private fun toolBatchSignature(toolCalls: List<AgentModelClient.ToolCall>): String =
+        toolCalls.joinToString("\u001f") { call ->
+            "${call.name.trim()}:${call.argumentsJson.trim()}"
+        }
 
     private fun executeToolBatch(
         round: Int,
@@ -1202,6 +1299,8 @@ internal class AgentLoop(
     internal companion object {
         const val READ_ONLY_CONCURRENCY_LIMIT = 3
         private const val GUARD_ASSISTANT_BLOCK_INDEX = 99
+        private const val REPEAT_BREAKER_WARN_AT = 3
+        private const val REPEAT_BREAKER_FORCE_WRAP_UP = 6
 
         private fun isToolResultOk(result: AgentModelClient.ToolResult): Boolean =
             runCatching { JSONObject(result.content).optBoolean("ok", true) }.getOrDefault(true)
