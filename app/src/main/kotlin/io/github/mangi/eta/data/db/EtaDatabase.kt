@@ -34,7 +34,7 @@ import androidx.room.migration.Migration
         MindSuppressionTombstoneEntity::class,
         MindProactiveDispatchEntity::class,
     ],
-    version = 38,
+    version = 39,
     exportSchema = false,
 )
 internal abstract class EtaDatabase : RoomDatabase() {
@@ -94,6 +94,7 @@ internal abstract class EtaDatabase : RoomDatabase() {
                         MIGRATION_35_36,
                         MIGRATION_36_37,
                         MIGRATION_37_38,
+                        MIGRATION_38_39,
                     )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -371,7 +372,36 @@ internal abstract class EtaDatabase : RoomDatabase() {
                 "CREATE INDEX IF NOT EXISTS index_token_usage_ledger_conversation_id " +
                     "ON token_usage_ledger (conversation_id)"
             )
-            // Mind tables added in upstream 4.0.3
+            createMindTables(database)
+            createMindCleanup(database)
+
+        }
+
+        internal val MIGRATION_38_39 = Migration(38, 39) { database ->
+            // 旧 EtaX 4.0.2 的 v38 已有 token_usage_ledger，但缺少上游 4.0.3 新增的 Mind 表。
+            createMindTables(database)
+            createMindCleanup(database)
+        }
+
+        internal val MIGRATION_36_37 = Migration(36, 37) { database ->
+            // eta-flat 35 已建过该列；从 35 升 37 时跳过，避免 duplicate column name 崩溃
+            var hasColumn = false
+            database.query("PRAGMA table_info(provider_models)", emptyArray<Any>()).use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(nameIndex) == "max_output_tokens_override") {
+                        hasColumn = true
+                        break
+                    }
+                }
+            }
+            if (!hasColumn) {
+                database.execSQL("ALTER TABLE provider_models ADD COLUMN max_output_tokens_override INTEGER")
+            }
+        }
+
+
+        private fun createMindTables(database: androidx.sqlite.db.SupportSQLiteDatabase) {
 
             database.execSQL(
                 "CREATE TABLE IF NOT EXISTS mind_ingest_watermarks (" +
@@ -444,27 +474,7 @@ internal abstract class EtaDatabase : RoomDatabase() {
                 "CREATE INDEX IF NOT EXISTS index_mind_proactive_dispatches_brief_slug " +
                     "ON mind_proactive_dispatches(brief_slug)"
             )
-            createMindCleanup(database)
-
         }
-
-        internal val MIGRATION_36_37 = Migration(36, 37) { database ->
-            // eta-flat 35 已建过该列；从 35 升 37 时跳过，避免 duplicate column name 崩溃
-            var hasColumn = false
-            database.query("PRAGMA table_info(provider_models)", emptyArray<Any>()).use { cursor ->
-                val nameIndex = cursor.getColumnIndex("name")
-                while (cursor.moveToNext()) {
-                    if (cursor.getString(nameIndex) == "max_output_tokens_override") {
-                        hasColumn = true
-                        break
-                    }
-                }
-            }
-            if (!hasColumn) {
-                database.execSQL("ALTER TABLE provider_models ADD COLUMN max_output_tokens_override INTEGER")
-            }
-        }
-
 
         private fun createMindCleanup(database: androidx.sqlite.db.SupportSQLiteDatabase) {
             if (!hasTable(database, "mind_ingest_watermarks")) return
