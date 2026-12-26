@@ -690,7 +690,7 @@ fun AgentAppRoot(
             AssistantOverlaySettingsScreen(onBack = onPop)
         }
         secondaryEntry<AppRoute.PromptPurge>(swipeDismiss, showTopBarBackButton) {
-            PromptPurgeWebUi()
+            PromptPurgeWebUi(onBack = onPop)
         }
         secondaryEntry<AppRoute.Plugins>(swipeDismiss, showTopBarBackButton) {
             val lifecycleOwner = LocalLifecycleOwner.current
