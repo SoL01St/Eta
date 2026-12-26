@@ -1907,6 +1907,7 @@
   <string name="allin_gateway_summary_off">Disabled. Turn on to start AllIn with EtaX; the panel can still be opened when off.</string>
   <string name="allin_gateway_open_panel">Open AllIn Panel</string>
   <string name="allin_gateway_open_panel_summary">Manage providers, model routing and gateway token</string>
+  <string name="allin_gateway_open_panel_requires_gateway">Enable the gateway first to open the panel</string>
 
   <!-- Local Magpie Gateway -->
   <string name="magpie_title">Magpie Local Gateway</string>
@@ -1980,4 +1981,24 @@
   <string name="magpie_msg_open_web_failed">Could not open Magpie Web UI</string>
   <string name="magpie_msg_install_failed">Installation failed at stage: %1$s</string>
   <string name="magpie_err_gateway_not_running">Local Magpie gateway is not running. Start it in Linux environment → Magpie.</string>
+  <string name="allin_provider_shortcut_title">AllIn Local Gateway</string>
+  <string name="allin_provider_shortcut_summary_on">Enabled · 127.0.0.1:%1$d</string>
+  <string name="allin_provider_shortcut_summary_off">Disabled · Tap to enable or manage</string>
+  <string name="allin_status_running">Enabled · Running · 127.0.0.1:%1$d</string>
+  <string name="allin_status_enabled_not_running">Enabled · Waiting for gateway to start</string>
+  <string name="allin_status_disabled">Disabled · Gateway is not running</string>
+  <string name="allin_status_switching">Switching gateway…</string>
+  <string name="allin_action_enable">Enable Gateway</string>
+  <string name="allin_action_disable">Disable Gateway</string>
+  <string name="allin_version_title">Embedded Version</string>
+  <string name="allin_provider_link_title">Model Provider</string>
+  <string name="allin_provider_link_summary_unlinked">Tap to connect as an Eta model provider</string>
+  <string name="allin_provider_link_summary_linked">Connected · %1$d models</string>
+  <string name="allin_provider_link_summary_disabled">Disabled · %1$d models</string>
+  <string name="allin_provider_action_connect">Connect</string>
+  <string name="allin_provider_action_sync">Sync</string>
+  <string name="allin_provider_syncing">Syncing…</string>
+  <string name="allin_msg_provider_created_offline">Provider created. Gateway is not running or has no auth key yet, so models were not synced.</string>
+  <string name="allin_msg_provider_sync_failed">Connected the AllIn provider, but model sync failed</string>
+  <string name="allin_msg_provider_synced">Connected and synced %1$d models</string>
 </resources>

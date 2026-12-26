@@ -1,6 +1,7 @@
 package io.github.mangi.eta.data.provider
 
 import io.github.mangi.eta.agent.magpie.MagpieGatewayHost
+import io.github.mangi.eta.allin.AllInGatewayController
 import io.github.mangi.eta.data.model.ProviderSetting
 import io.github.mangi.eta.data.model.ProviderSourceTypes
 import io.github.mangi.eta.data.model.ProviderTypes
@@ -27,6 +28,7 @@ internal object ProviderSourceRegistry {
         ProviderSourceTypes.OPENROUTER,
         ProviderSourceTypes.MISTRAL,
         ProviderSourceTypes.MAGPIE,
+        ProviderSourceTypes.ALLIN,
     )
 
     fun normalize(sourceType: String?): String {
@@ -100,6 +102,7 @@ internal object ProviderSourceRegistry {
             BuiltinProviders.SILICONFLOW_ID -> ProviderSourceTypes.SILICONFLOW
             BuiltinProviders.OPENROUTER_ID -> ProviderSourceTypes.OPENROUTER
             MagpieGatewayHost.LOCAL_PROVIDER_ID -> ProviderSourceTypes.MAGPIE
+            AllInGatewayController.LOCAL_PROVIDER_ID -> ProviderSourceTypes.ALLIN
             else -> null
         }
 

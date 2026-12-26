@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AllInGatewayController.heartbeat(this)
+        AllInGatewayController.ensureRunningFromForeground(this)
         allInHeartbeatHandler.removeCallbacks(allInHeartbeat)
         allInHeartbeatHandler.postDelayed(allInHeartbeat, 5_000L)
         startedInstances.add(this)

@@ -70,7 +70,6 @@ import io.github.mangi.eta.agent.terminal.shellQuote
 import io.github.mangi.eta.ui.screens.scheduled.ScheduledTaskDetailScreen
 import io.github.mangi.eta.ui.screens.scheduled.ScheduledTaskEditorScreen
 import io.github.mangi.eta.ui.screens.scheduled.ScheduledTasksScreen
-import io.github.mangi.eta.allin.AllInGatewayController
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.data.model.Project
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
@@ -138,6 +137,7 @@ import io.github.mangi.eta.ui.screens.skills.AgentSkillsScreen
 import io.github.mangi.eta.ui.screens.subagent.SubagentSettingsScreen
 import io.github.mangi.eta.ui.screens.terminal.LinuxEnvironmentScreen
 import io.github.mangi.eta.ui.screens.terminal.LinuxFilesScreen
+import io.github.mangi.eta.ui.screens.terminal.AllInGatewayScreen
 import io.github.mangi.eta.ui.screens.terminal.LocalMagpieScreen
 import io.github.mangi.eta.ui.screens.terminal.SharedFoldersScreen
 import io.github.mangi.eta.ui.screens.terminal.TerminalEntryScreen
@@ -644,7 +644,7 @@ fun AgentAppRoot(
                 }
             },
             onOpenScheduledTasks = { pushRoute(AppRoute.ScheduledTasks) },
-            onOpenAllInGateway = { AllInGatewayController.openPanel(context) },
+            onOpenAllInGateway = { pushRoute(AppRoute.AllInGateway) },
             onOpenPermissions = { pushRoute(AppRoute.Permissions) },
             onOpenSettings = { pushRoute(AppRoute.Settings) },
             onOpenModelProviders = { pushRoute(AppRoute.ModelProviders) },
@@ -1124,6 +1124,13 @@ fun AgentAppRoot(
         }
         secondaryEntry<AppRoute.LocalMagpie>(swipeDismiss, showTopBarBackButton) {
             LocalMagpieScreen(
+                context = context,
+                onNavigate = onPush,
+                onBack = onPop,
+            )
+        }
+        secondaryEntry<AppRoute.AllInGateway>(swipeDismiss, showTopBarBackButton) {
+            AllInGatewayScreen(
                 context = context,
                 onNavigate = onPush,
                 onBack = onPop,
@@ -2078,6 +2085,7 @@ internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
     AppRoute.Memory,
     AppRoute.LinuxEnvironment,
     AppRoute.LocalMagpie,
+    AppRoute.AllInGateway,
     AppRoute.SharedFolders,
     is AppRoute.LinuxFiles,
     AppRoute.ModelProviders,

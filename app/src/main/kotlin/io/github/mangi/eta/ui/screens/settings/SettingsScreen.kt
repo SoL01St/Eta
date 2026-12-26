@@ -48,7 +48,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.BuildConfig
 import io.github.mangi.eta.EtaApp
-import io.github.mangi.eta.allin.AllInGatewayController
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.accessibility.AccessibilityProtectionClient
 import io.github.mangi.eta.agent.accessibility.AgentAccessibilityService
@@ -511,7 +510,6 @@ private fun SettingsPageContent(
         onDispose { target.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
-    var allInGatewayEnabled by remember { mutableStateOf(AllInGatewayController.isEnabled(context)) }
 
     ScaffoldPage(
         title = stringResource(R.string.ui_set_up_7debf9),
@@ -592,31 +590,6 @@ private fun SettingsPageContent(
                         modifier = Modifier
                             .size(18.dp)
                             .clickable { settingsSearchQuery = "" },
-                    )
-                }
-            }
-        }
-        item(key = "section_allin_gateway") {
-            val allinTitle = stringResource(R.string.allin_gateway_title)
-            val allinSummaryOn = stringResource(R.string.allin_gateway_summary_on)
-            val allinSummaryOff = stringResource(R.string.allin_gateway_summary_off)
-            val allinOpenTitle = stringResource(R.string.allin_gateway_open_panel)
-            val allinOpenSummary = stringResource(R.string.allin_gateway_open_panel_summary)
-            if (settingsRowMatches(settingsSearchQuery, allinTitle, allinSummaryOn, allinSummaryOff, allinOpenTitle, allinOpenSummary, "allin all-in gateway 网关")) {
-                SettingsGroupCard {
-                    SwitchPreference(
-                        title = allinTitle,
-                        summary = if (allInGatewayEnabled) allinSummaryOn else allinSummaryOff,
-                        checked = allInGatewayEnabled,
-                        onCheckedChange = { checked ->
-                            AllInGatewayController.setEnabled(context, checked)
-                            allInGatewayEnabled = checked
-                        },
-                    )
-                    ArrowPreference(
-                        title = allinOpenTitle,
-                        summary = allinOpenSummary,
-                        onClick = { AllInGatewayController.openPanel(context) },
                     )
                 }
             }
@@ -1188,6 +1161,7 @@ internal fun AppRoute?.matchesSettingsEntry(entry: AppRoute): Boolean =
 
 private fun AppRoute.settingsMasterEntry(): AppRoute? = when (this) {
     AppRoute.ModelProviders,
+    AppRoute.AllInGateway,
     is AppRoute.ModelProviderDetail,
     is AppRoute.ModelProviderNew,
     is AppRoute.ModelEditor,

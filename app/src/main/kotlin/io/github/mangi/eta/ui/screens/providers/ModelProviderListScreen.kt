@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -73,6 +75,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.magpie.MagpieGatewayHost
+import io.github.mangi.eta.allin.AllInGatewayController
 import io.github.mangi.eta.agent.magpie.MagpieRunState
 import io.github.mangi.eta.data.model.ProviderSetting
 import io.github.mangi.eta.data.provider.BuiltinProviders
@@ -182,6 +185,7 @@ internal fun ModelProviderListScreen(
     val providers by ProviderRepository.providersFlow().collectAsStateWithLifecycle(initialValue = emptyList())
     val selectedProviderId by RuntimeConfigRepository.selectedProviderIdFlow().collectAsStateWithLifecycle(initialValue = null)
     val magpieSnapshot by MagpieGatewayHost.snapshot.collectAsStateWithLifecycle()
+    var allInGatewayEnabled by remember { mutableStateOf(AllInGatewayController.isEnabled(context)) }
     var searchQuery by remember { mutableStateOf("") }
     var showDisabled by rememberSaveable { mutableStateOf(false) }
     var reordering by remember { mutableStateOf(false) }
@@ -205,6 +209,10 @@ internal fun ModelProviderListScreen(
     LaunchedEffect(Unit) {
         RuntimeConfigRepository.ensureDefaults(EtaApp.serviceInstance)
         MagpieGatewayHost.refresh(context)
+    }
+    LifecycleResumeEffect(Unit) {
+        allInGatewayEnabled = AllInGatewayController.isEnabled(context)
+        onPauseOrDispose { }
     }
     LaunchedEffect(reordering) {
         if (reordering) {
@@ -481,6 +489,36 @@ internal fun ModelProviderListScreen(
                                 }
                             },
                             onClick = { onNavigate(AppRoute.LocalMagpie) },
+                        )
+                        val allInShortcutSummary = if (allInGatewayEnabled) {
+                            stringResource(
+                                R.string.allin_provider_shortcut_summary_on,
+                                AllInGatewayController.currentPort(context),
+                            )
+                        } else {
+                            stringResource(R.string.allin_provider_shortcut_summary_off)
+                        }
+                        ArrowPreference(
+                            title = stringResource(R.string.allin_provider_shortcut_title),
+                            summary = allInShortcutSummary,
+                            startAction = {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .size(24.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    androidx.compose.foundation.Image(
+                                        painter = painterResource(R.drawable.ic_allin),
+                                        contentDescription = null,
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(5.dp)),
+                                    )
+                                }
+                            },
+                            onClick = { onNavigate(AppRoute.AllInGateway) },
                         )
                     }
                 }

@@ -115,6 +115,9 @@ sealed interface AppRoute : NavKey {
     data object LocalMagpie : AppRoute
 
     @Serializable
+    data object AllInGateway : AppRoute
+
+    @Serializable
     data object SharedFolders : AppRoute
 
     @Serializable

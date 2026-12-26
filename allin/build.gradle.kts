@@ -4,6 +4,9 @@ plugins {
 }
 
 val allinSourceDir = layout.projectDirectory.dir("../third_party/All-in/app/src/main")
+val allinVersionName = Regex("versionName\\s+['\"]([^'\"]+)['\"]")
+    .find(layout.projectDirectory.file("../third_party/All-in/app/build.gradle").asFile.readText())
+    ?.groupValues?.get(1) ?: "unknown"
 
 // 上游 res 中 ic_launcher_foreground 只放在 drawable-xxxhdpi，library 的 verifyReleaseResources
 // 会校验失败；这里在构建前同步一份到 build 目录并补齐 drawable/ 兜底，保证上游 res 原样不动。
@@ -41,9 +44,14 @@ android {
         }
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         minSdk = 34
         consumerProguardFiles("consumer-rules.pro")
+        buildConfigField("String", "ALLIN_VERSION", "\"$allinVersionName\"")
     }
 
     compileOptions {

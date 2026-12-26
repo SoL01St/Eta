@@ -1780,6 +1780,7 @@
   <string name="allin_gateway_summary_off">已關閉；開啟後隨 EtaX 啟動，關閉時仍可進入面板</string>
   <string name="allin_gateway_open_panel">進入 AllIn 面板</string>
   <string name="allin_gateway_open_panel_summary">管理供應商、模型路由與網關口令</string>
+  <string name="allin_gateway_open_panel_requires_gateway">請先開啟閘道</string>
 
   <!-- 本機 Magpie 閘道 -->
   <string name="magpie_title">Magpie 本機閘道</string>
@@ -1853,4 +1854,24 @@
   <string name="magpie_msg_open_web_failed">無法開啟 Magpie 管理頁</string>
   <string name="magpie_msg_install_failed">安裝失敗：%1$s</string>
   <string name="magpie_err_gateway_not_running">本機 Magpie 閘道未執行，請於 Linux 工具環境 → Magpie 中啟動。</string>
+  <string name="allin_provider_shortcut_title">AllIn 本機閘道</string>
+  <string name="allin_provider_shortcut_summary_on">已開啟 · 127.0.0.1:%1$d</string>
+  <string name="allin_provider_shortcut_summary_off">已關閉 · 點選開啟或管理</string>
+  <string name="allin_status_running">已開啟 · 閘道執行中 · 127.0.0.1:%1$d</string>
+  <string name="allin_status_enabled_not_running">已開啟 · 等待閘道啟動</string>
+  <string name="allin_status_disabled">已關閉 · 閘道未啟動</string>
+  <string name="allin_status_switching">正在切換閘道狀態…</string>
+  <string name="allin_action_enable">開啟閘道</string>
+  <string name="allin_action_disable">關閉閘道</string>
+  <string name="allin_version_title">內建版本</string>
+  <string name="allin_provider_link_title">模型提供商</string>
+  <string name="allin_provider_link_summary_unlinked">點選接入為 Eta 模型提供商</string>
+  <string name="allin_provider_link_summary_linked">已接入 · %1$d 個模型</string>
+  <string name="allin_provider_link_summary_disabled">已停用 · %1$d 個模型</string>
+  <string name="allin_provider_action_connect">接入</string>
+  <string name="allin_provider_action_sync">同步</string>
+  <string name="allin_provider_syncing">同步中…</string>
+  <string name="allin_msg_provider_created_offline">已建立 AllIn 提供商；閘道未執行或未取得口令，暫未同步模型</string>
+  <string name="allin_msg_provider_sync_failed">已接入 AllIn 提供商，但模型同步失敗</string>
+  <string name="allin_msg_provider_synced">已接入並同步 %1$d 個模型</string>
 </resources>
