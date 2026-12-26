@@ -53,9 +53,8 @@ internal object ProviderSourceRegistry {
         }
         sourceTypeFromProviderId(providerId)?.let { return it }
         sourceTypeFromBaseUrl(baseUrl)?.let { return it }
-        if (providerType == ProviderTypes.ANTHROPIC) {
-            return ProviderSourceTypes.ANTHROPIC
-        }
+        // 不再按协议类型兜底成原厂：自定义 Anthropic 兼容网关（如本地网关 /v1/messages 转译）
+        // 转译出的 thinking 块没有原生 signature，按原厂处理会误判「工具回合缺少思考签名」。
         return ProviderSourceTypes.CUSTOM
     }
 
