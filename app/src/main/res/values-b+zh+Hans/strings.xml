@@ -1875,4 +1875,10 @@
   <string name="round_budget_safety_note">无论设置多高，连续 3 轮失败、连续 2 轮超时或重复相同失败 2 次仍会强制暂停，避免死循环消耗额度。</string>
   <string name="tool_image_search">搜索图片</string>
   <string name="tool_image_search_description">搜索公开网页图片、壁纸与插画，返回可用直链、防盗链 Referer 与缩略图兜底。</string>
+  <string name="allin_gateway_sidebar_title">AllIn网关</string>
+  <string name="allin_gateway_title">AllIn网关</string>
+  <string name="allin_gateway_summary_on">已开启，随 EtaX 启动并保持前台保活通知</string>
+  <string name="allin_gateway_summary_off">已关闭；开启后随 EtaX 启动，关闭时仍可进入面板</string>
+  <string name="allin_gateway_open_panel">进入 AllIn 面板</string>
+  <string name="allin_gateway_open_panel_summary">管理供应商、模型路由与网关口令</string>
 </resources>

@@ -3,7 +3,7 @@ import re
 import sys
 from pathlib import Path
 
-P = Path('/workspace/eta-fork/app/src/main/assets/prompt_purge/webui/index.html')
+P = Path('/workspace/etax/app/src/main/assets/prompt_purge/webui/index.html')
 s = P.read_text(encoding='utf-8')
 
 m = re.search(r'<script>(.*)</script>', s, re.S)
@@ -25,7 +25,7 @@ checks = {
     '无 LSPosed toast': '并推送到 LSPosed' not in s,
     'tUpdate 内置文案': '"内置规则，无需更新"' in s,
     '状态栏内边距由 Kotlin 处理': 'statusBarsPadding' in Path(
-        '/workspace/eta-fork/app/src/main/kotlin/io/github/mangi/eta/ui/screens/promptpurge/PromptPurgeWebUi.kt'
+        '/workspace/etax/app/src/main/kotlin/io/github/mangi/eta/ui/screens/promptpurge/PromptPurgeWebUi.kt'
     ).read_text(encoding='utf-8'),
 }
 

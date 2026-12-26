@@ -273,12 +273,17 @@ private fun RoundBudgetNumberField(
     showSoftRemindHint: Boolean,
 ) {
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+        )
         GlassTextField(
             state = state,
             lineLimits = TextFieldLineLimits.SingleLine,
-            label = label,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         )
         when {
             !valid -> Text(

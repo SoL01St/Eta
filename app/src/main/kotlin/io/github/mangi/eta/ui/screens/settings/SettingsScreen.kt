@@ -48,6 +48,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.BuildConfig
 import io.github.mangi.eta.EtaApp
+import io.github.mangi.eta.allin.AllInGatewayController
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.accessibility.AccessibilityProtectionClient
 import io.github.mangi.eta.agent.accessibility.AgentAccessibilityService
@@ -84,6 +85,47 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.setValue
+
+@Composable
+private fun PromptPurgeCombinedPreference(
+    context: Context,
+    prefs: SharedPreferences?,
+    onOpen: () -> Unit,
+    selected: Boolean,
+    history: EnhancementSettingsHistory,
+) {
+    val key = Prefs.Keys.PROMPT_PURGE_ENABLED
+    var checked by remember(prefs) {
+        mutableStateOf(prefs?.getBoolean(key, false) ?: history.checked(key, false))
+    }
+    DisposableEffect(prefs) {
+        val target = prefs ?: return@DisposableEffect onDispose {}
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { changed, changedKey ->
+            if (changedKey == key) checked = changed.getBoolean(key, false)
+        }
+        target.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { target.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    BasicComponent(
+        title = stringResource(R.string.prompt_purge_title),
+        summary = if (checked) "已启用 · 注入提示词并应用清洗规则" else "已关闭 · 注入与清洗均不生效",
+        modifier = Modifier.clickable(onClick = onOpen),
+        endActions = {
+            top.yukonga.miuix.kmp.basic.Switch(
+                checked = checked,
+                enabled = prefs != null,
+                onCheckedChange = { value ->
+                    val target = prefs
+                    if (target != null && putBooleanSync(target, key, value)) {
+                        checked = value
+                        history.recordCommittedBoolean(key, value)
+                        Prefs.reconcileAgentPreferences(EtaApp.serviceInstance)
+                    } else if (target != null) Toast.makeText(context, context.getString(R.string.settings_write_failed), Toast.LENGTH_SHORT).show()
+                },
+            )
+        },
+    )
+}
 
 @Composable
 private fun SettingsGroupCard(content: @Composable () -> Unit) {
@@ -431,6 +473,7 @@ private fun SettingsPageContent(
         onDispose { target.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
+    var allInGatewayEnabled by remember { mutableStateOf(AllInGatewayController.isEnabled(context)) }
 
     ScaffoldPage(
         title = stringResource(R.string.ui_set_up_7debf9),
@@ -515,13 +558,38 @@ private fun SettingsPageContent(
                 }
             }
         }
+        item(key = "section_allin_gateway") {
+            val allinTitle = stringResource(R.string.allin_gateway_title)
+            val allinSummaryOn = stringResource(R.string.allin_gateway_summary_on)
+            val allinSummaryOff = stringResource(R.string.allin_gateway_summary_off)
+            val allinOpenTitle = stringResource(R.string.allin_gateway_open_panel)
+            val allinOpenSummary = stringResource(R.string.allin_gateway_open_panel_summary)
+            if (settingsRowMatches(settingsSearchQuery, allinTitle, allinSummaryOn, allinSummaryOff, allinOpenTitle, allinOpenSummary, "allin all-in gateway 网关")) {
+                SettingsGroupCard {
+                    SwitchPreference(
+                        title = allinTitle,
+                        summary = if (allInGatewayEnabled) allinSummaryOn else allinSummaryOff,
+                        checked = allInGatewayEnabled,
+                        onCheckedChange = { checked ->
+                            AllInGatewayController.setEnabled(context, checked)
+                            allInGatewayEnabled = checked
+                        },
+                    )
+                    ArrowPreference(
+                        title = allinOpenTitle,
+                        summary = allinOpenSummary,
+                        onClick = { AllInGatewayController.openPanel(context) },
+                    )
+                }
+            }
+        }
         item(key = "section_agent_title") {
-            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary, stringResource(R.string.token_usage_title), stringResource(R.string.token_usage_settings_summary), "token 用量 统计", stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6), "思考 thinking effort", defaultEffortTitle, defaultEffortUnsupported, stringResource(R.string.settings_llm_providers))) {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary, stringResource(R.string.token_usage_title), stringResource(R.string.token_usage_settings_summary), "token 用量 统计", stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6), "思考 thinking effort", defaultEffortTitle, defaultEffortUnsupported, stringResource(R.string.settings_llm_providers), roundBudgetTitle, roundBudgetSummary, "rounds", "budget", "轮数", "预算")) {
             SmallTitle(stringResource(R.string.settings_llm_providers))
                     }
         }
         item(key = "section_agent") {
-            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary, stringResource(R.string.token_usage_title), stringResource(R.string.token_usage_settings_summary), "token 用量 统计", stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6), "思考 thinking effort", defaultEffortTitle, defaultEffortUnsupported, stringResource(R.string.settings_llm_providers))) {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary, stringResource(R.string.token_usage_title), stringResource(R.string.token_usage_settings_summary), "token 用量 统计", stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6), "思考 thinking effort", defaultEffortTitle, defaultEffortUnsupported, stringResource(R.string.settings_llm_providers), roundBudgetTitle, roundBudgetSummary, "rounds", "budget", "轮数", "预算")) {
             SettingsGroupCard {
                 if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary)) {
     ArrowPreference(
@@ -566,18 +634,15 @@ private fun SettingsPageContent(
                         )
                     }
                 }
-            }
-                    }
-        }
-
-        item(key = "agent_round_budget") {
-            val title = stringResource(R.string.round_budget_title)
-            val summary = formatRoundBudgetSummary(roundBudget)
-            if (settingsRowMatches(settingsSearchQuery, title, summary, "rounds", "budget", "轮数", "预算")) {
-                SettingsGroupCard {
-                    BasicComponent(title = title, summary = summary, modifier = Modifier.clickable { showRoundBudgetDialog = true })
+                if (settingsRowMatches(settingsSearchQuery, roundBudgetTitle, roundBudgetSummary, "rounds", "budget", "轮数", "预算")) {
+                    BasicComponent(
+                        title = roundBudgetTitle,
+                        summary = roundBudgetSummary,
+                        modifier = Modifier.clickable { showRoundBudgetDialog = true },
+                    )
                 }
             }
+                    }
         }
 
         item(key = "section_conversation_memory_title") {
@@ -634,27 +699,12 @@ private fun SettingsPageContent(
             if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.prompt_purge_title), stringResource(R.string.prompt_purge_summary), stringResource(R.string.prompt_purge_manage), stringResource(R.string.prompt_purge_manage_summary), stringResource(R.string.prompt_purge_title), stringResource(R.string.prompt_purge_summary), stringResource(R.string.prompt_purge_manage), stringResource(R.string.prompt_purge_manage_summary), stringResource(R.string.route_skills), stringResource(R.string.settings_skills_summary),  stringResource(R.string.route_plugins), stringResource(R.string.settings_plugins_summary), "插件 连接器 plugin connector", stringResource(R.string.route_mcp_servers), stringResource(R.string.settings_mcp_servers_summary), "mcp 服务", stringResource(R.string.ui_misc_route_subagents), stringResource(R.string.settings_subagents_summary), stringResource(R.string.conversation_dock_characters), stringResource(R.string.settings_characters_summary), stringResource(R.string.route_scheduled_tasks), stringResource(R.string.settings_extensions))) {
             SettingsGroupCard {
                 if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.prompt_purge_title), stringResource(R.string.prompt_purge_summary), "提示词净化 破甲 purge")) {
-                    SwitchPref(
+                    PromptPurgeCombinedPreference(
                         context = context,
                         prefs = agentPrefs,
-                        title = stringResource(R.string.prompt_purge_title),
-                        summary = stringResource(R.string.prompt_purge_summary),
-                        key = Prefs.Keys.PROMPT_PURGE_ENABLED,
+                        onOpen = { onNavigate(AppRoute.PromptPurge) },
+                        selected = selectedRoute.matchesSettingsEntry(AppRoute.PromptPurge),
                         history = enhancementHistory,
-                    )
-                    ArrowPreference(
-                        title = stringResource(R.string.prompt_purge_manage),
-                        summary = stringResource(R.string.prompt_purge_manage_summary),
-                        onClick = { onNavigate(AppRoute.PromptPurge) },
-                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.PromptPurge),
-                    )
-                }
-                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.route_skills), stringResource(R.string.settings_skills_summary))) {
-    ArrowPreference(
-                        title = stringResource(R.string.route_skills),
-                        summary = stringResource(R.string.settings_skills_summary),
-                        onClick = { onNavigate(AppRoute.Skills) },
-                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Skills),
                     )
                 }
                 if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.route_plugins), stringResource(R.string.settings_plugins_summary),  "插件 连接器 plugin connector")) {

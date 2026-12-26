@@ -8,6 +8,7 @@ import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
 import io.github.mangi.eta.agent.mcp.server.McpServerHostSettingsRepository
+import io.github.mangi.eta.allin.AllInGatewayController
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.agent.model.PromptPurgeEngine
 import io.github.mangi.eta.core.AppStrings
@@ -38,6 +39,7 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
         if (!AppProcessPolicy.shouldInitializeFullRuntime(Application.getProcessName(), packageName)) {
             return
         }
+        AllInGatewayController.onAppCreate(this)
         container = AppContainer(this).also(AppContainer::initialize)
         McpServerHostSettingsRepository.init(this)
         XposedServiceHelper.registerListener(this)

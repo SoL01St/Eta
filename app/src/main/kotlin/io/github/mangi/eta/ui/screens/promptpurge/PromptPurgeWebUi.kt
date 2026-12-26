@@ -86,7 +86,10 @@ internal fun PromptPurgeWebUi(modifier: Modifier = Modifier, onBack: () -> Unit 
             return@ScaffoldPage
         }
         when (tab) {
-            PurgeTab.Status -> statusItems(state)
+            PurgeTab.Status -> statusItems(state) { next ->
+                state = next
+                scope.launch(Dispatchers.IO) { savePurgeState(next) }
+            }
             PurgeTab.Integrations -> integrationItems(state) { next ->
                 state = next
                 scope.launch(Dispatchers.IO) { savePurgeState(next) }
@@ -130,8 +133,20 @@ private data class PurgeState(
     val patches: List<PurgePatch> = emptyList(),
 )
 
-private fun androidx.compose.foundation.lazy.LazyListScope.statusItems(state: PurgeState) {
-    item(key = "status-title") { SmallTitle("内置模式") }
+private fun androidx.compose.foundation.lazy.LazyListScope.statusItems(
+    state: PurgeState,
+    onChange: (PurgeState) -> Unit,
+) {
+    item(key = "status-title") { SmallTitle("总开关") }
+    item(key = "status-master") {
+        Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+            ToggleRow("提示词净化", "关闭后所有净化与注入逻辑旁路", state.master) { next ->
+                val updated = state.copy(master = next)
+                onChange(updated)
+            }
+        }
+    }
+    item(key = "status-title-details") { SmallTitle("内置模式") }
     item(key = "status-card") {
         Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
             BasicComponent(title = "运行方式", summary = "EtaX 内置模式")
@@ -151,12 +166,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.integrationItems(
     state: PurgeState,
     onChange: (PurgeState) -> Unit,
 ) {
-    item(key = "master") {
-        SmallTitle("总开关")
-        Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
-            ToggleRow("提示词净化", "关闭后所有净化与注入逻辑旁路", state.master) { onChange(state.copy(master = it)) }
-        }
-    }
     item(key = "inject") {
         SmallTitle("系统提示")
         Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {

@@ -99,6 +99,7 @@ fun ConversationSidePaneScaffold(
     onOpenModelProviders: () -> Unit,
     onOpenSkills: () -> Unit = {},
     onOpenScheduledTasks: () -> Unit = {},
+    onOpenAllInGateway: () -> Unit = {},
     onOpenPermissions: () -> Unit,
     modifier: Modifier = Modifier,
     hasPermissionAttention: Boolean = false,
@@ -253,6 +254,7 @@ fun ConversationSidePaneScaffold(
                             onOpenModelProviders = onOpenModelProviders,
                             onOpenSkills = onOpenSkills,
                             onOpenScheduledTasks = onOpenScheduledTasks,
+                            onOpenAllInGateway = onOpenAllInGateway,
                             onOpenPermissions = onOpenPermissions,
                             showEdgeBorder = !isDocked,
                             modifier = Modifier

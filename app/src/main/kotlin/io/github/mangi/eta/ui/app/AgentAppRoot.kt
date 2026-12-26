@@ -66,6 +66,7 @@ import io.github.mangi.eta.agent.device.RootAccess
 import io.github.mangi.eta.ui.screens.scheduled.ScheduledTaskDetailScreen
 import io.github.mangi.eta.ui.screens.scheduled.ScheduledTaskEditorScreen
 import io.github.mangi.eta.ui.screens.scheduled.ScheduledTasksScreen
+import io.github.mangi.eta.allin.AllInGatewayController
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.data.model.Project
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
@@ -600,6 +601,7 @@ fun AgentAppRoot(
                 }
             },
             onOpenScheduledTasks = { pushRoute(AppRoute.ScheduledTasks) },
+            onOpenAllInGateway = { AllInGatewayController.openPanel(context) },
             onOpenPermissions = { pushRoute(AppRoute.Permissions) },
             onOpenSettings = { pushRoute(AppRoute.Settings) },
             onOpenModelProviders = { pushRoute(AppRoute.ModelProviders) },

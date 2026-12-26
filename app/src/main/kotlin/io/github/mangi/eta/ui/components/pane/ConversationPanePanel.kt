@@ -98,6 +98,7 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.glassPress
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.GlobalVpn
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.AddFolder
 import top.yukonga.miuix.kmp.icon.symbol.Bookmark
@@ -183,6 +184,7 @@ internal fun ConversationPanePanel(
     onOpenModelProviders: () -> Unit,
     onOpenSkills: () -> Unit = {},
     onOpenScheduledTasks: () -> Unit = {},
+    onOpenAllInGateway: () -> Unit = {},
     onOpenPermissions: () -> Unit,
     showEdgeBorder: Boolean = true,
     modifier: Modifier = Modifier,
@@ -416,6 +418,7 @@ internal fun ConversationPanePanel(
                                         onOpenModelProviders = onOpenModelProviders,
                                         onOpenSkills = onOpenSkills,
                                         onOpenScheduledTasks = onOpenScheduledTasks,
+                                        onOpenAllInGateway = onOpenAllInGateway,
                                     )
                                 }
                             }
@@ -752,6 +755,7 @@ private fun PaneShortcutsSection(
     onOpenModelProviders: () -> Unit,
     onOpenSkills: () -> Unit,
     onOpenScheduledTasks: () -> Unit,
+    onOpenAllInGateway: () -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
     val entries = listOf(
@@ -761,14 +765,14 @@ private fun PaneShortcutsSection(
             onClick = onOpenModelProviders,
         ),
         PaneShortcutEntry(
-            icon = MiuixIcons.Symbol.Widget,
-            title = stringResource(R.string.route_skills),
-            onClick = onOpenSkills,
-        ),
-        PaneShortcutEntry(
             icon = MiuixIcons.Symbol.Waiting,
             title = stringResource(R.string.route_scheduled_tasks),
             onClick = onOpenScheduledTasks,
+        ),
+        PaneShortcutEntry(
+            icon = MiuixIcons.Symbol.GlobalVpn,
+            title = stringResource(R.string.allin_gateway_sidebar_title),
+            onClick = onOpenAllInGateway,
         ),
     )
 

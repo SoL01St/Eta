@@ -15,7 +15,7 @@ import re
 from pathlib import Path
 
 SRC = Path('/workspace/eta-purge-ref/app/src/main/assets/webui/index.html')
-DST = Path('/workspace/eta-fork/app/src/main/assets/prompt_purge/webui/index.html')
+DST = Path('/workspace/etax/app/src/main/assets/prompt_purge/webui/index.html')
 
 s = SRC.read_text()
 

@@ -1897,4 +1897,10 @@
   <string name="round_budget_safety_note">Regardless of the limit, 3 consecutive failures, 2 consecutive timeouts, or 2 identical repeated failures will still pause execution to prevent runaway token usage.</string>
   <string name="tool_image_search">Search images</string>
   <string name="tool_image_search_description">Search public web images, wallpapers and illustrations; returns direct links, anti-hotlink referer and fallback thumbnails.</string>
+  <string name="allin_gateway_sidebar_title">AllIn Gateway</string>
+  <string name="allin_gateway_title">AllIn Gateway</string>
+  <string name="allin_gateway_summary_on">Enabled. Starts with EtaX and stays running with a foreground notification.</string>
+  <string name="allin_gateway_summary_off">Disabled. Turn on to start AllIn with EtaX; the panel can still be opened when off.</string>
+  <string name="allin_gateway_open_panel">Open AllIn Panel</string>
+  <string name="allin_gateway_open_panel_summary">Manage providers, model routing and gateway token</string>
 </resources>
