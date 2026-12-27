@@ -29,6 +29,8 @@ import io.github.mangi.eta.agent.skill.SkillLoader
 import io.github.mangi.eta.agent.skill.SkillPackageInstaller
 import io.github.mangi.eta.agent.skill.SkillResourceReader
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
+import io.github.mangi.eta.agent.terminal.CredentialInjector
+import io.github.mangi.eta.agent.terminal.CredentialTools
 import io.github.mangi.eta.agent.terminal.RootShellTerminalController
 import io.github.mangi.eta.agent.terminal.TerminalExecutionContext
 import io.github.mangi.eta.agent.terminal.TerminalRuntime
@@ -48,6 +50,7 @@ import io.github.mangi.eta.data.repository.AgentMemoryException
 import io.github.mangi.eta.data.repository.AgentMemoryMutation
 import io.github.mangi.eta.data.repository.AgentMemoryRepository
 import io.github.mangi.eta.data.repository.AgentMemoryWriteResult
+import io.github.mangi.eta.data.repository.CredentialVaultProvider
 import io.github.mangi.eta.data.repository.WebToolsSettingsRepository
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -143,10 +146,16 @@ internal class AgentLocalTools(
         runtimeConfig = { runBlocking { WebToolsSettingsRepository.resolveRuntimeConfig(context) } },
     )
     val terminalExecutionContext = terminalExecutionContextOverride ?: TerminalExecutionContext.capture(context)
+    private val credentialInjector = CredentialInjector(
+        context = context,
+        vault = CredentialVaultProvider.get(context),
+    )
+    private val credentialTools = CredentialTools(context)
     private val terminalController = RootShellTerminalController(
         logger = logger,
         rootAvailable = rootAvailable,
         executionContext = terminalExecutionContext,
+        credentialInjector = credentialInjector,
         backgroundJobs = TerminalRuntime.backgroundJobs(context),
         detachedSupervisor = DetachedTaskSupervisor(
             logger = logger,
@@ -344,6 +353,10 @@ internal class AgentLocalTools(
                     terminalTool {
                         if (effectiveName == "terminal" && args.optString("action").equals("check_root", ignoreCase = true)) {
                             checkRoot()
+                        } else if (effectiveName == "credential_list") {
+                            credentialTools.list()
+                        } else if (effectiveName == "credential_audit") {
+                            credentialTools.audit(args.optInt("limit", 50))
                         } else {
                             terminalController.executeTool(effectiveName, args)
                         }

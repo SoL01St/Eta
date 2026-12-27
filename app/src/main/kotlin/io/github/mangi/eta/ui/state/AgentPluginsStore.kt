@@ -16,6 +16,8 @@ import io.github.mangi.eta.agent.plugin.model.PluginSurface
 import io.github.mangi.eta.agent.plugin.model.PluginViewDocument
 import io.github.mangi.eta.agent.plugin.runtime.PluginManager
 import io.github.mangi.eta.agent.plugin.runtime.PluginPendingInstallStore
+import io.github.mangi.eta.data.model.CredentialKind
+import io.github.mangi.eta.data.repository.CredentialVaultProvider
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -209,6 +211,84 @@ internal class AgentPluginsStore(
                     )
                 },
             )
+        }
+    }
+
+    /**
+     * 把连接器里已保存的令牌复制到通用凭据库。
+     *
+     * 连接器凭据只供该连接器调用；同步后凭据库里的副本即可用于 git 等终端操作。
+     * 两处各自独立加密存储，互不影响；同步不会在界面上回显明文。
+     */
+    fun syncTokenToVault(pluginId: String, fieldKey: String) {
+        uiState = uiState.copy(busyPluginId = pluginId)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val record = manager.listPlugins().firstOrNull { it.manifest.id == pluginId }
+                    val auth = record?.manifest?.auth
+                        ?: error("连接器不存在或没有凭据配置")
+                    require(auth.type == PluginAuthType.TOKEN) { "只有令牌类连接器可以同步到凭据库" }
+                    val field = auth.fields.firstOrNull { it.key == fieldKey }
+                        ?: error("未找到令牌字段")
+                    val token = manager.authStore.getTokenField(pluginId, fieldKey)
+                        ?: error("该连接器尚未保存令牌")
+                    val host = inferHost(pluginId, fieldKey)
+                    val vault = CredentialVaultProvider.get(appContext)
+                    val existing = vault.list().firstOrNull {
+                        it.host == host && it.label.contains(record.manifest.name, ignoreCase = true)
+                    }
+                    vault.upsert(
+                        id = existing?.id.orEmpty(),
+                        label = record.manifest.name,
+                        kind = if (host.contains("gitlab")) CredentialKind.GITLAB else CredentialKind.GITHUB,
+                        host = host,
+                        scope = existing?.scope.orEmpty(),
+                        secret = token,
+                    )
+                }
+            }
+            val authMap = withContext(Dispatchers.IO) { computeAuthMap(manager.listPlugins()) }
+            uiState = result.fold(
+                onSuccess = {
+                    uiState.copy(
+                        busyPluginId = null,
+                        authConnectedMap = authMap,
+                        notice = PluginNoticeUi(
+                            title = "已同步到凭据库",
+                            message = "令牌已用 Android Keystore 加密保存到凭据库，可用于 Git 推送等终端操作；界面上只显示掩码。",
+                        ),
+                    )
+                },
+                onFailure = { err ->
+                    uiState.copy(
+                        busyPluginId = null,
+                        authConnectedMap = authMap,
+                        notice = PluginNoticeUi(
+                            title = "同步失败",
+                            message = err.message ?: "无法读取连接器凭据",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    /**
+     * 推断令牌对应的服务域名。
+     *
+     * 连接器 id 形如 com.eta.connector.github，字段 key 形如 token；
+     * 这里优先用 id 末段，退化到常见服务名映射。
+     */
+    private fun inferHost(pluginId: String, fieldKey: String): String {
+        val segment = pluginId.substringAfterLast('.').lowercase()
+        return when {
+            segment.contains("gitlab") -> "gitlab.com"
+            segment.contains("github") -> "github.com"
+            segment.contains("gitee") -> "gitee.com"
+            fieldKey.contains("github", ignoreCase = true) -> "github.com"
+            fieldKey.contains("gitlab", ignoreCase = true) -> "gitlab.com"
+            else -> segment.ifBlank { "github.com" }
         }
     }
 

@@ -4,9 +4,36 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal object AgentTerminalToolCatalog {
-    val names = setOf("terminal", "terminal_job", "terminal_daemon")
+    val names = setOf("terminal", "terminal_job", "terminal_daemon", "credential_list", "credential_audit")
 
     fun appendTo(tools: JSONArray) {
+        tools.put(
+            AgentToolSchema.function(
+                name = "credential_list",
+                description = "列出安全凭据库中的可用凭据，只返回掩码、作用域与使用时间，绝不返回明文。" +
+                    "需要在 git push 等远端操作中使用凭据时，先调用本工具拿到凭据 id，" +
+                    "再把 id 传给 terminal 工具的 credential 参数。",
+                parameters = JSONObject()
+                    .put("type", "object")
+                    .put("properties", JSONObject())
+                    .put("additionalProperties", false),
+            ),
+        )
+        tools.put(
+            AgentToolSchema.function(
+                name = "credential_audit",
+                description = "查看凭据库的使用审计记录：何时、用哪条凭据、对哪个仓库做了什么。" +
+                    "记录只含可追溯信息，不含凭据明文。",
+                parameters = JSONObject()
+                    .put("type", "object")
+                    .put(
+                        "properties",
+                        JSONObject()
+                            .put("limit", integer("最多返回的记录条数，默认 50，最多 200。")),
+                    )
+                    .put("additionalProperties", false),
+            ),
+        )
         tools.put(
             AgentToolSchema.function(
                 name = "terminal",
@@ -71,6 +98,15 @@ internal object AgentTerminalToolCatalog {
         .put("command", text("要执行的命令，使用实际环境支持的 Shell 语法。"))
         .put("timeout_ms", integer("命令超时毫秒，默认 30000，最多 180000。超时会终止命令；会话命令超时也会关闭会话。"))
         .put("merge_stderr", bool("是否把 stderr 合并到 stdout，默认 false。"))
+        .put(
+            "credential",
+            text(
+                "可选：凭据库中的凭据 id 或标签，用于需要远端认证的 git 操作（如 git push）。" +
+                    "命中后由执行层在命令执行期间短时注入凭据，token 不进入命令行、日志或聊天记录；" +
+                    "命令结束立即清除临时凭据。省略时按仓库远端与凭据作用域自动匹配。" +
+                    "可用 credential_list 查看可用的凭据。",
+            ),
+        )
 
     private fun parameters(properties: JSONObject, vararg required: String): JSONObject = JSONObject()
         .put("type", "object")

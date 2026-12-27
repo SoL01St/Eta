@@ -90,6 +90,8 @@ internal fun PluginDetailScreen(
     onOpenPanel: (String) -> Unit,
     onOpenWebLogin: (String, Boolean) -> Unit = { _, _ -> },
     onSaveTokenFields: (Map<String, String>) -> Unit = {},
+    onSyncTokenToVault: (String) -> Unit = {},
+    syncingToken: Boolean = false,
     onDisconnectAuth: () -> Unit = {},
     onAskAiFixPlugin: (InstalledPluginRecord) -> Unit,
     onUninstall: () -> Unit,
@@ -399,6 +401,28 @@ internal fun PluginDetailScreen(
                                             style = MiuixTheme.textStyles.footnote1.copy(fontSize = 11.5.sp),
                                             color = palette.textSecondary,
                                         )
+                                    }
+                                    if (saved) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(palette.accentBackground, RoundedCornerShape(14.dp))
+                                                .clickable(enabled = !syncingToken) { onSyncTokenToVault(field.key) }
+                                                .padding(vertical = 11.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = stringResource(
+                                                    if (syncingToken) R.string.vault_syncing else R.string.vault_sync_button,
+                                                ),
+                                                style = MiuixTheme.textStyles.button.copy(
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                ),
+                                                color = palette.accentForeground,
+                                            )
+                                        }
                                     }
                                 }
 

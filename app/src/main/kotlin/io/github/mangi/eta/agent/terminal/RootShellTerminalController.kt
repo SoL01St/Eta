@@ -30,6 +30,7 @@ internal class RootShellTerminalController(
     },
     private val rootAvailable: () -> Boolean = { TerminalRuntime.rootAvailable },
     executionContext: TerminalExecutionContext? = null,
+    private val credentialInjector: CredentialInjector? = null,
 ) : AutoCloseable {
     companion object {
         private const val USER_STORAGE = "/storage/emulated/0"
@@ -111,6 +112,7 @@ internal class RootShellTerminalController(
             environment = args.optString("environment", "android"),
             mergeStderr = args.optBoolean("merge_stderr", false),
             sessionId = args.optString("session_id").ifBlank { null },
+            credentialId = args.optString("credential").ifBlank { null },
         )
         "close" -> closeTerminal(args.optString("session_id"))
         else -> errorJson("UNSUPPORTED_TERMINAL_ACTION", "terminal action 仅支持 exec/open/close")
@@ -228,6 +230,7 @@ internal class RootShellTerminalController(
         environment: String,
         mergeStderr: Boolean,
         sessionId: String?,
+        credentialId: String? = null,
     ): String {
         val session = sessionId?.takeIf { it.isNotBlank() }?.let { id ->
             synchronized(sessions) { sessions[id] }
@@ -252,6 +255,7 @@ internal class RootShellTerminalController(
             identity = effectiveIdentity,
             environment = effectiveEnvironment,
             mergeStderr = mergeStderr,
+            credentialId = credentialId,
         )
     }
 
@@ -557,6 +561,172 @@ internal class RootShellTerminalController(
         }
     }
 
+    /**
+     * 去掉 git 命令里的内联 `credential.helper` 参数。
+     *
+     * 覆盖这几种常见写法：
+     * - `-c credential.helper=...` / `-c credential.helper=...`（有空格无空格）
+     * - `--config-env credential.helper=...`
+     * 匹配时用双引号或单引号包住整个值的情况一并处理（值内可能含空格，如 `!f(){ ... };f`）。
+     */
+    internal fun stripInlineCredentialHelper(command: String): String {
+        val inlineHelper = Regex(
+            """\s*-(?:c|config)\s+(?:"credential\.helper=[^"]*"|'credential\.helper=[^']*'|credential\.helper=(?:"[^"]*"|'[^']*'|[^\s]*))""",
+        )
+        val inlineConfig = Regex("""\s*--config-env\s+(?:"credential\.helper=[^"]*"|'credential\.helper=[^']*'|credential\.helper=(?:"[^"]*"|'[^']*'|[^\s]*))""")
+        return command
+            .replace(inlineHelper, "")
+            .replace(inlineConfig, "")
+            .trim()
+            .replace(Regex("""\s{2,}"""), " ")
+    }
+
+    /**
+     * 凭据注入准备。
+     *
+     * 只有真正需要远端认证的 git 操作才会去匹配凭据；命令里若已带明文 token
+     * （例如手写的 https://user:token@host），一律不注入，避免两套凭据打架。
+     *
+     * 显式给出 credential 参数时按用户指定直接注入：此时即使解析不出 git 目标
+     * （命令里没有 URL、当前目录也不是仓库）也照常注入，否则凭据会因为
+     * 「解析不出目标」而完全用不上。自动匹配时则必须解析出 host 与仓库，
+     * 凭据作用域要据此校验。
+     */
+    private fun prepareCredentialInjection(
+        command: String,
+        cwd: String,
+        environment: TerminalEnvironment,
+        credentialId: String?,
+    ): CredentialInjector.Injection? {
+        val injector = credentialInjector ?: return null
+        val explicit = !credentialId.isNullOrBlank()
+        if (!explicit && !command.looksLikeGitRemoteOperation()) return null
+        if (command.contains("@") && Regex("https?://[^\\s/@]+:[^\\s/@]+@").containsMatchIn(command)) {
+            // 命令自带明文凭据，保持原样，不做注入。
+            return null
+        }
+        val target = resolveGitTarget(command, cwd)
+        if (!explicit && target == null) return null
+        val rootfs = if (environment.isLinux) rootfsPathFor(environment) else null
+        return injector.prepare(
+            credentialId = credentialId,
+            host = target?.first.orEmpty(),
+            repository = target?.second,
+            linuxRootfsPath = rootfs,
+            enforceScope = !explicit,
+            rootFileWriter = rootFileWriter(),
+        )
+    }
+
+    /**
+     * root 代写通道。
+     *
+     * Linux 环境的 rootfs 属主是 root，App 身份无法在其中创建目录或写文件；
+     * 而 App 唯一可写的 filesDir 在 chroot 内不可见。因此临时凭据文件必须由
+     * root 身份写到宿主 `<rootfs>/tmp/eta-vault/`，chroot 内看到的正是 `/tmp/eta-vault/`。
+     *
+     * 没有 Root 授权时返回 null，此时只有 App 自身可写的路径（Android 环境）可用。
+     */
+    private fun rootFileWriter(): CredentialInjector.RootFileWriter? {
+        if (!rootAvailable()) return null
+        return object : CredentialInjector.RootFileWriter {
+            override fun write(file: File, content: String, executable: Boolean): Boolean =
+                writeFileAsRoot(file, content, executable)
+
+            override fun delete(file: File): Boolean = deleteFileAsRoot(file)
+        }
+    }
+
+    /**
+     * 用 root 身份写文件。
+     *
+     * 正文走 stdin（`cat > 文件`），命令行里只有路径，没有密文。
+     */
+    private fun writeFileAsRoot(file: File, content: String, executable: Boolean): Boolean {
+        val parent = file.parentFile ?: return false
+        val mode = if (executable) "700" else "600"
+        val command = "mkdir -p ${shellQuote(parent.absolutePath)} && " +
+            "chmod 700 ${shellQuote(parent.absolutePath)} && " +
+            "cat > ${shellQuote(file.absolutePath)} && " +
+            "chmod $mode ${shellQuote(file.absolutePath)} && " +
+            "test -s ${shellQuote(file.absolutePath)}"
+        val result = runProcess(
+            identity = "root",
+            command = command,
+            timeoutSeconds = 10,
+            stdin = content.toByteArray(Charsets.UTF_8),
+            environment = TerminalEnvironment.ANDROID,
+        )
+        return result.exitCode == 0
+    }
+
+    /** 用 root 身份删除文件；文件属主是 root 时 App 删不掉。 */
+    private fun deleteFileAsRoot(file: File): Boolean {
+        val result = runProcess(
+            identity = "root",
+            command = "rm -f ${shellQuote(file.absolutePath)}",
+            timeoutSeconds = 10,
+            stdin = null,
+            environment = TerminalEnvironment.ANDROID,
+        )
+        return result.exitCode == 0
+    }
+
+    /**
+     * 解析命令的目标远端。
+     *
+     * 优先从命令里的 URL 取；否则读当前目录的 .git/config 里的 remote.origin.url。
+     * 返回 host 与 owner/repo。
+     */
+    private fun resolveGitTarget(command: String, cwd: String): Pair<String, String>? {
+        val urlPattern = Regex("(?:https?|ssh|git)://[^\\s]+|git@[^\\s:]+:[^\\s]+")
+        urlPattern.find(command)?.let { match ->
+            CredentialInjector.parseRemote(match.value)?.let { return it }
+        }
+        val configFile = resolveGitConfigFile(cwd) ?: return null
+        val config = runCatching { configFile.readText() }.getOrNull() ?: return null
+        val originPattern = Regex("(?m)^\\s*url\\s*=\\s*(\\S+)\\s*$")
+        val remotes = Regex("(?m)^\\[remote\\s+\"([^\"]+)\"\\]").findAll(config).toList()
+        remotes.forEach { remote ->
+            val name = remote.groupValues[1]
+            if (name != "origin") return@forEach
+            val body = config.substring(remote.range.last + 1)
+            val url = originPattern.find(body)?.groupValues?.get(1) ?: return@forEach
+            CredentialInjector.parseRemote(url)?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * 定位仓库的 .git/config。
+     *
+     * Android 环境下 cwd 就是宿主路径；Linux 环境下 cwd 是 chroot 内路径，
+     * 需要换算成宿主路径才能读取。
+     */
+    private fun resolveGitConfigFile(cwd: String): File? {
+        val hostCwd = if (executionContext.linuxEnvironment.isLinux && cwd.startsWith("/")) {
+            executionContext.androidPathOf(cwd) ?: cwd
+        } else {
+            cwd
+        }
+        var directory = File(hostCwd)
+        repeat(6) {
+            val config = File(directory, ".git/config")
+            if (config.isFile) return config
+            directory = directory.parentFile ?: return null
+        }
+        return null
+    }
+
+    /**
+     * 命令是否是需要远端认证的 git 操作。
+     */
+    private fun String.looksLikeGitRemoteOperation(): Boolean {
+        if (!contains("git")) return false
+        return listOf("push", "pull", "fetch", "clone", "submodule", "remote", "ls-remote", "archive")
+            .any { contains(it) }
+    }
+
     private fun runCommand(
         command: String,
         cwd: String?,
@@ -564,6 +734,7 @@ internal class RootShellTerminalController(
         identity: String,
         environment: TerminalEnvironment,
         mergeStderr: Boolean,
+        credentialId: String? = null,
     ): String {
         val trimmed = command.trim()
         if (trimmed.isBlank()) return errorJson("INVALID_ARGUMENT", "command 不能为空")
@@ -571,14 +742,25 @@ internal class RootShellTerminalController(
         environmentPreflight(normalizedIdentity, environment)?.let { return it }
         val safeCwd = normalizeCwd(cwd, environment, normalizedIdentity)
         val timeout = timeoutSeconds.coerceIn(1, MAX_TIMEOUT_SECONDS)
+        val injection = prepareCredentialInjection(
+            command = trimmed,
+            cwd = safeCwd,
+            environment = environment,
+            credentialId = credentialId,
+        )
+        // 注入命中时去掉命令里的内联 credential.helper：
+        // git 配置优先级是「-c > 环境变量」，若留着，内联 helper 里的旧 token
+        // 会覆盖掉我们注入的 askpass，导致 git 用了错误的凭据（同时 token 也会进 argv）。
+        val effectiveCommand = if (injection != null) stripInlineCredentialHelper(trimmed) else trimmed
         val setup = if (shouldAutoCreateDir(safeCwd, environment, normalizedIdentity)) "mkdir -p ${shellQuote(safeCwd)} && " else ""
         val probeMarker = TerminalExecutionProbe.marker()
-        val fullCommand = "${setup}cd ${shellQuote(safeCwd)} && export TERM=dumb NO_COLOR=1 && {\n${TerminalExecutionProbe.script(probeMarker)}\n$trimmed\n}"
+        val fullCommand = "${setup}cd ${shellQuote(safeCwd)} && export TERM=dumb NO_COLOR=1 && {\n${TerminalExecutionProbe.script(probeMarker)}\n$effectiveCommand\n}"
         val result = runText(
             identity = normalizedIdentity,
             command = fullCommand,
             timeoutSeconds = timeout.toLong(),
             environment = environment,
+            extraEnvironment = injection?.environment.orEmpty(),
         )
         val outcome = when (result.exitCode) {
             0 -> "succeeded"
@@ -600,8 +782,21 @@ internal class RootShellTerminalController(
         } else {
             observation.text
         }
-        val stdout = rawStdout.truncateForJson()
-        val stderr = if (mergeStderr) "" else result.stderr.truncateForJson()
+        // git 失败时偶尔会把请求内容回显到输出；统一抹掉 token 明文，避免流进日志与聊天记录。
+        // 脱敏必须在 dispose 之前完成：dispose 会清零明文并删除临时凭据文件。
+        val secrets = injection?.plaintextSecrets().orEmpty()
+        val redactedStdout = CredentialInjector.redact(rawStdout, secrets)
+        val redactedStderr = CredentialInjector.redact(result.stderr, secrets)
+        val stdout = redactedStdout.truncateForJson()
+        val stderr = if (mergeStderr) "" else redactedStderr.truncateForJson()
+        injection?.let {
+            credentialInjector?.audit(
+                injection = it,
+                action = "终端执行 ${trimmed.take(120)}",
+                success = result.exitCode == 0,
+            )
+            it.dispose()
+        }
         return JSONObject()
             .put("ok", result.exitCode == 0)
             .put("tool", "terminal")
@@ -615,9 +810,9 @@ internal class RootShellTerminalController(
             .put("timed_out", result.exitCode == -2)
             .put("stdout", stdout)
             .put("stderr", stderr)
-            .put("stdout_truncated", result.outputTruncated || rawStdout.length > MAX_OUTPUT_CHARS || (mergeStderr && result.stderrTruncated))
-            .put("stderr_truncated", !mergeStderr && (result.stderrTruncated || result.stderr.length > MAX_OUTPUT_CHARS))
-            .put("output_truncated", result.outputTruncated || result.stderrTruncated || rawStdout.length > MAX_OUTPUT_CHARS || result.stderr.length > MAX_OUTPUT_CHARS)
+            .put("stdout_truncated", result.outputTruncated || redactedStdout.length > MAX_OUTPUT_CHARS || (mergeStderr && result.stderrTruncated))
+            .put("stderr_truncated", !mergeStderr && (result.stderrTruncated || redactedStderr.length > MAX_OUTPUT_CHARS))
+            .put("output_truncated", result.outputTruncated || result.stderrTruncated || redactedStdout.length > MAX_OUTPUT_CHARS || redactedStderr.length > MAX_OUTPUT_CHARS)
             .also { json ->
                 androidCommandNotFoundHint(environment, result.exitCode, executionContext.linuxReady)
                     ?.let { json.put("hint", it) }
@@ -800,6 +995,7 @@ internal class RootShellTerminalController(
         command: String,
         timeoutSeconds: Long,
         environment: TerminalEnvironment,
+        extraEnvironment: Map<String, String> = emptyMap(),
     ): ShellTextResult {
         val result = runProcess(
             identity = identity,
@@ -808,6 +1004,7 @@ internal class RootShellTerminalController(
             stdin = null,
             environment = environment,
             maxOutputBytes = MAX_COMMAND_OUTPUT_BYTES,
+            extraEnvironment = extraEnvironment,
         )
         return ShellTextResult(
             exitCode = result.exitCode,
@@ -825,6 +1022,7 @@ internal class RootShellTerminalController(
         stdin: ByteArray?,
         environment: TerminalEnvironment,
         maxOutputBytes: Int = Int.MAX_VALUE,
+        extraEnvironment: Map<String, String> = emptyMap(),
     ): OneShotShellResult =
         runOneShotShell(
             processSupervisor = processSupervisor,
@@ -836,6 +1034,7 @@ internal class RootShellTerminalController(
             linuxRootfsPath = rootfsPathFor(environment),
             linuxSharedMounts = sharedMountsFor(environment),
             maxOutputBytes = maxOutputBytes,
+            extraEnvironment = extraEnvironment,
         )
 
     private fun String.truncateForJson(): String =

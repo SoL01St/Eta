@@ -771,6 +771,26 @@ private fun SettingsPageContent(
                     }
         }
 
+        item(key = "section_vault_title") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.vault_settings_group), stringResource(R.string.vault_settings_entry_title), stringResource(R.string.vault_settings_entry_summary), "credential", "credentials", "token", "凭据", "密钥", "令牌")) {
+            SmallTitle(stringResource(R.string.vault_settings_group))
+                    }
+        }
+        item(key = "section_vault") {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.vault_settings_group), stringResource(R.string.vault_settings_entry_title), stringResource(R.string.vault_settings_entry_summary), "credential", "credentials", "token", "凭据", "密钥", "令牌")) {
+            SettingsGroupCard {
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.vault_settings_entry_title), stringResource(R.string.vault_settings_entry_summary), "credential", "credentials", "token", "凭据", "密钥", "令牌")) {
+    ArrowPreference(
+                        title = stringResource(R.string.vault_settings_entry_title),
+                        summary = stringResource(R.string.vault_settings_entry_summary),
+                        onClick = { onNavigate(AppRoute.CredentialVault) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.CredentialVault),
+                    )
+                }
+            }
+                    }
+        }
+
         item(key = "section_tools_title") {
             if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.settings_tools_list),  stringResource(R.string.web_tools_settings_title), stringResource(R.string.image_gen_settings_title), stringResource(R.string.settings_virtual_display_title), stringResource(R.string.settings_virtual_display_summary), stringResource(R.string.ui_linux_tool_environment_314d22), stringResource(R.string.ui_tool_a72ef1))) {
             SmallTitle(stringResource(R.string.ui_tool_a72ef1))
@@ -1220,6 +1240,7 @@ private fun AppRoute.settingsMasterEntry(): AppRoute? = when (this) {
     AppRoute.DataBackup -> AppRoute.DataBackup
     AppRoute.AssistantOverlaySettings -> AppRoute.AssistantOverlaySettings
     AppRoute.Permissions -> AppRoute.Permissions
+    AppRoute.CredentialVault -> AppRoute.CredentialVault
     AppRoute.SystemEnhance -> AppRoute.SystemEnhance
 
     AppRoute.Home,

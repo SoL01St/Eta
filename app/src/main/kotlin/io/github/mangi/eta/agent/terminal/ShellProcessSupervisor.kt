@@ -55,6 +55,7 @@ internal class ShellProcessSupervisor(
         pty: Boolean = false,
         ptyCols: Int = DEFAULT_PTY_COLS,
         ptyRows: Int = DEFAULT_PTY_ROWS,
+        extraEnvironment: Map<String, String> = emptyMap(),
     ): Process? {
         if (isClosing) return null
         require(identity == "root" || identity == "user") { "identity 仅支持 root/user" }
@@ -79,6 +80,7 @@ internal class ShellProcessSupervisor(
                 pty = pty,
                 ptyCols = ptyCols,
                 ptyRows = ptyRows,
+                extraEnvironment = extraEnvironment,
             )
         } catch (_: IllegalArgumentException) {
             ownershipFile.delete()
@@ -95,6 +97,10 @@ internal class ShellProcessSupervisor(
             }
             if (identity == "user" && environment == TerminalEnvironment.ANDROID) {
                 builder.environment()["HOME"] = TerminalRuntime.userWorkspacePath
+            }
+            // 注入的变量值只允许是路径或开关，不含密文；密文走临时文件 + askpass。
+            extraEnvironment.forEach { (key, value) ->
+                builder.environment()[key] = value
             }
             builder.redirectErrorStream(mergeStderr).start()
         }.getOrElse {
@@ -191,6 +197,7 @@ internal class ShellProcessSupervisor(
         pty: Boolean = false,
         ptyCols: Int = DEFAULT_PTY_COLS,
         ptyRows: Int = DEFAULT_PTY_ROWS,
+        extraEnvironment: Map<String, String> = emptyMap(),
     ): String {
         val managedCommand = command?.let { value ->
             "$value\neta_status=${'$'}?\nwait\nexit ${'$'}eta_status"
@@ -200,6 +207,7 @@ internal class ShellProcessSupervisor(
                 identity = identity,
                 command = managedCommand,
                 interactivePty = pty && command == null,
+                extraEnvironment = extraEnvironment,
             )
             else -> buildLinuxPayload(
                 rootfsPath = requireNotNull(linuxRootfsPath) {
@@ -209,6 +217,7 @@ internal class ShellProcessSupervisor(
                 sharedMounts = linuxSharedMounts,
                 termType = if (pty) PTY_TERM_TYPE else "dumb",
                 interactivePty = pty && command == null,
+                extraEnvironment = extraEnvironment,
             )
         }
 
@@ -259,10 +268,20 @@ internal class ShellProcessSupervisor(
      * 同步窗口尺寸，每次 SIGWINCH 都会多出一行空提示符。命中这些版本时改用系统 sh（与 su 默认 shell 一致），
      * 并把 BusyBox applet 链接追加到 PATH 末尾，系统命令仍然优先。
      */
-    internal fun buildAndroidPayload(identity: String, command: String?, interactivePty: Boolean = false): String {
+    internal fun buildAndroidPayload(
+        identity: String,
+        command: String?,
+        interactivePty: Boolean = false,
+        extraEnvironment: Map<String, String> = emptyMap(),
+    ): String {
         val shellArgument = command?.let { "-c ${shellQuote(it)}" }.orEmpty()
+        // 注入变量显式 export，不依赖 su 是否继承父环境。
+        // 值只允许是路径或开关（见 isSafeInjectedValue），不含密文。
+        val injected = extraEnvironment.entries
+            .filter { (key, value) -> key.isNotBlank() && isSafeInjectedValue(value) }
+            .joinToString("") { (key, value) -> "export $key=${shellQuote(value)}; " }
         if (identity != "root") {
-            return "sh $shellArgument".trimEnd()
+            return ("$injected" + "sh $shellArgument").trimEnd()
         }
         val discovery = AndroidBusyBox.discoveryScript()
         val ash = "export ASH_STANDALONE=1; \"${'$'}eta_busybox\" ash $shellArgument"
@@ -279,8 +298,9 @@ internal class ShellProcessSupervisor(
         return "$discovery; " +
             "if [ -n \"${'$'}eta_busybox\" ]; then " +
             "export ETA_BUSYBOX=\"${'$'}eta_busybox\"; " +
+            "$injected" +
             "$busyBoxShell; " +
-            "else sh $shellArgument; fi"
+            "else $injected" + "sh $shellArgument; fi"
     }
 
     /**
@@ -295,6 +315,7 @@ internal class ShellProcessSupervisor(
         sharedMounts: List<SharedFolderMount> = emptyList(),
         termType: String = "dumb",
         interactivePty: Boolean = false,
+        extraEnvironment: Map<String, String> = emptyMap(),
     ): String {
         val effectiveTermType = if (interactivePty && termType == "dumb") PTY_TERM_TYPE else termType
         if (LinuxEnvironmentPaths.backendOf(rootfsPath) == LinuxExecutionBackend.PROOT) {
@@ -304,6 +325,7 @@ internal class ShellProcessSupervisor(
                 sharedMounts = sharedMounts,
                 termType = effectiveTermType,
                 interactivePty = interactivePty,
+                extraEnvironment = extraEnvironment,
             )
         }
         val rootfs = shellQuote(rootfsPath)
@@ -327,7 +349,7 @@ internal class ShellProcessSupervisor(
             )
         }
         val innerScriptHead = buildLinuxChrootMountScript()
-        val innerScriptTail = buildLinuxChrootExecScript(effectiveTermType)
+        val innerScriptTail = buildLinuxChrootExecScript(effectiveTermType, extraEnvironment)
         val innerScript = if (mountsBlock.isEmpty()) {
             "$innerScriptHead\n$innerScriptTail"
         } else {
@@ -411,19 +433,33 @@ internal class ShellProcessSupervisor(
         """.trimIndent()
     }
 
-    internal fun buildLinuxChrootExecScript(termType: String): String = """
+    /**
+     * chroot 内的执行脚本。
+     *
+     * [extraEnvironment] 是凭据注入用的变量（GIT_ASKPASS 等），值只含路径与开关。
+     * chroot 用 `env -i` 白名单隔离环境，注入变量必须显式并入白名单才能透传到 git；
+     * 白名单内容会出现在 argv 里（/proc/pid/cmdline 是 0444 全局可读），因此绝不能放密文。
+     */
+    internal fun buildLinuxChrootExecScript(
+        termType: String,
+        extraEnvironment: Map<String, String> = emptyMap(),
+    ): String {
+        val injected = extraEnvironment.entries
+            .filter { (key, value) -> key.isNotBlank() && isSafeInjectedValue(value) }
+            .joinToString("") { (key, value) -> " $key=${shellQuote(value)}" }
+        return """
         if [ "${'$'}eta_mode" = command ]; then
           if [ -x "${'$'}eta_rootfs/usr/bin/env" ]; then
             exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /usr/bin/env -i \
               HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType NO_COLOR=1 \
               LANG=C.UTF-8 LC_ALL=C.UTF-8 \
-              PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+              PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin  $injected \
               /bin/sh -lc "${'$'}eta_payload"
           fi
           exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /bin/busybox env -i \
             HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType NO_COLOR=1 \
             LANG=C.UTF-8 LC_ALL=C.UTF-8 \
-            PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+            PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin  $injected \
             /bin/sh -lc "${'$'}eta_payload"
         fi
         eta_shell=/bin/sh
@@ -438,15 +474,28 @@ internal class ShellProcessSupervisor(
           exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /usr/bin/env -i \
             HOME=/root USER=root LOGNAME=root SHELL="${'$'}eta_shell" TERM=$termType \
             LANG=C.UTF-8 LC_ALL=C.UTF-8 \
-            PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+            PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin  $injected \
             "${'$'}eta_shell"
         fi
         exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /bin/busybox env -i \
           HOME=/root USER=root LOGNAME=root SHELL="${'$'}eta_shell" TERM=$termType \
           LANG=C.UTF-8 LC_ALL=C.UTF-8 \
-          PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+          PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin  $injected \
           "${'$'}eta_shell"
     """.trimIndent()
+    }
+
+    /**
+     * 注入变量值的合法性校验：只接受绝对路径、空串或简单开关。
+     *
+     * env -i 的白名单会出现在 argv 里（/proc/pid/cmdline 是 0444 全局可读），
+     * 因此这里必须挡住任何可能夹带密文的取值。
+     */
+    private fun isSafeInjectedValue(value: String): Boolean {
+        if (value.isEmpty()) return true
+        if (value.length > 512) return false
+        return value.all { it.isLetterOrDigit() || it in "/._-:" }
+    }
 
     private fun terminateProcessTree(
         process: Process,
@@ -611,6 +660,7 @@ internal fun runOneShotShell(
     linuxRootfsPath: String? = null,
     linuxSharedMounts: List<SharedFolderMount> = emptyList(),
     maxOutputBytes: Int = Int.MAX_VALUE,
+    extraEnvironment: Map<String, String> = emptyMap(),
 ): OneShotShellResult {
     val process = processSupervisor.startShellProcess(
         identity = identity,
@@ -619,6 +669,7 @@ internal fun runOneShotShell(
         environment = environment,
         linuxRootfsPath = linuxRootfsPath,
         linuxSharedMounts = linuxSharedMounts,
+        extraEnvironment = extraEnvironment,
     ) ?: return OneShotShellResult(
         if (processSupervisor.isClosing) -3 else -1,
         ByteArray(0),

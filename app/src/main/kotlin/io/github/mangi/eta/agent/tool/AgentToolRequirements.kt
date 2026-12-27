@@ -46,11 +46,13 @@ internal object AgentToolRequirements {
             "skills_inspect_github", "skills_install_from_github",
             "generate_image", "plugin_list", "plugin_validate", "plugin_stage_install",
             "ask_user_question", "update_task_list", "handoff_to_executor", "report_to_planner",
+            "credential_list", "credential_audit",
         )
         register(
             RootRequirement.PARTIAL,
             "app_functions", "press_key", "network_info", "get_setting", "recent_notifications",
-            "search_personal_orders", "terminal", "terminal_job", "terminal_daemon", "read_file",
+            "search_personal_orders", "terminal", "terminal_job", "terminal_daemon",
+            "read_file",
             "write_file", "list_directory", "read_image", "edit_file", "stat_file", "glob_files", "grep_files",
         )
         register(

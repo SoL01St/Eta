@@ -82,6 +82,9 @@ sealed interface AppRoute : NavKey {
     data object Permissions : AppRoute
 
     @Serializable
+    data object CredentialVault : AppRoute
+
+    @Serializable
     data object SystemEnhance : AppRoute
 
     @Serializable

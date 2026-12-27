@@ -125,6 +125,7 @@ import io.github.mangi.eta.ui.screens.home.AgentHomeScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServerDetailScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServerCallsScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServerHostScreen
+import io.github.mangi.eta.ui.screens.credentials.CredentialVaultScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServersScreen
 import io.github.mangi.eta.ui.screens.memory.AgentMemoryScreen
 import io.github.mangi.eta.ui.screens.permissions.PermissionHealthScreen
@@ -803,6 +804,8 @@ fun AgentAppRoot(
                     }
                 },
                 onSaveTokenFields = { values -> plugins.saveTokenAuth(route.pluginId, values) },
+                onSyncTokenToVault = { key -> plugins.syncTokenToVault(route.pluginId, key) },
+                syncingToken = plugins.uiState.busyPluginId == route.pluginId,
                 onDisconnectAuth = { plugins.disconnectAuth(route.pluginId) },
                 onAskAiFixPlugin = { broken ->
                     val dir = plugins.pluginDir(broken.manifest.id).absolutePath
@@ -1056,6 +1059,9 @@ fun AgentAppRoot(
                     }
                 },
             )
+        }
+        secondaryEntry<AppRoute.CredentialVault>(swipeDismiss, showTopBarBackButton) {
+            CredentialVaultScreen(onBack = onPop)
         }
         secondaryEntry<AppRoute.SystemEnhance>(swipeDismiss, showTopBarBackButton) {
             SystemEnhanceScreen(
@@ -2075,6 +2081,7 @@ internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
     AppRoute.CharacterPersona,
     is AppRoute.CharacterMemory,
     AppRoute.Permissions,
+    AppRoute.CredentialVault,
     AppRoute.SystemEnhance,
     AppRoute.AppearanceSettings,
     AppRoute.SpeechSettings,

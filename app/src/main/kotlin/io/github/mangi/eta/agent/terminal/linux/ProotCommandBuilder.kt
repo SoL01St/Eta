@@ -22,6 +22,7 @@ internal object ProotCommandBuilder {
         workspace: String = TerminalRuntime.userWorkspacePath,
         tempDirectory: File = TerminalRuntime.temporaryDirectory,
         publicStorageGranted: Boolean = TerminalRuntime.publicStorageGranted,
+        extraEnvironment: Map<String, String> = emptyMap(),
     ): String {
         val native = nativeDirectory
             ?: return "echo ${LinuxLaunchDiagnostics.PROOT_UNAVAILABLE_MARKER} >&2; exit ${LinuxLaunchDiagnostics.LAUNCH_PREREQUISITE_MISSING_EXIT_CODE}"
@@ -47,6 +48,10 @@ internal object ProotCommandBuilder {
         }
         args += listOf("/usr/bin/env", "-i", "HOME=/root", "USER=root", "LOGNAME=root", "SHELL=$shell", "TERM=$effectiveTermType",
             "LANG=C.UTF-8", "LC_ALL=C.UTF-8", "TMPDIR=/tmp", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+        // 凭据注入变量值只含路径与开关，不含密文，因此可安全并入 env -i 白名单。
+        extraEnvironment.entries
+            .filter { (key, value) -> key.isNotBlank() && isSafeInjectedValue(value) }
+            .forEach { (key, value) -> args += "$key=$value" }
         if (command != null) args += "NO_COLOR=1"
         args += shell
         if (command != null) args += listOf("-lc", command)
@@ -58,6 +63,18 @@ internal object ProotCommandBuilder {
             "export PROOT_LOADER=${shellQuote(loader)} PROOT_TMP_DIR=${shellQuote(tempDirectory.absolutePath)}; " +
             "unset LD_PRELOAD; " + args.joinToString(" ", transform = ::shellQuote)
     }
+    /**
+     * 注入变量值的合法性校验：只接受绝对路径、空串或简单开关。
+     *
+     * env -i 的白名单会出现在 argv 里（/proc/pid/cmdline 是 0444 全局可读），
+     * 因此这里必须挡住任何可能夹带密文的取值。
+     */
+    private fun isSafeInjectedValue(value: String): Boolean {
+        if (value.isEmpty()) return true
+        if (value.length > 512) return false
+        return value.all { it.isLetterOrDigit() || it in "/._-:" }
+    }
+
     /**
      * 交互式 PTY 控制台优先选用 rootfs 内的 bash，避免 Debian 默认 /bin/sh (dash) 缺少行编辑与历史；
      * Alpine 等不含 bash 的 rootfs 回退到 /bin/sh。校验目标位于 rootfs 内，防止绝对符号链接误命中宿主文件。

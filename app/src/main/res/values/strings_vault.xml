@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 安全凭据库 -->
+    <string name="vault_settings_group">Security &amp; credentials</string>
+    <string name="vault_settings_entry_title">Credential vault</string>
+    <string name="vault_settings_entry_summary">Store tokens with Android Keystore; use them for Git operations without exposing the secret</string>
+    <string name="vault_route_title">Credential vault</string>
+
+    <string name="vault_empty_title">No credentials yet</string>
+    <string name="vault_empty_summary">Add a token here to use it for Git push and other remote operations. The secret is encrypted with Android Keystore and never shown in plaintext.</string>
+    <string name="vault_add_title">Add credential</string>
+    <string name="vault_edit_title">Replace credential</string>
+    <string name="vault_label_hint">Name</string>
+    <string name="vault_label_placeholder">GitHub-SoL01St</string>
+    <string name="vault_secret_hint">Token</string>
+    <string name="vault_secret_saved_label">Token · saved %s</string>
+    <string name="vault_secret_placeholder">ghp_... or github_pat_...</string>
+    <string name="vault_host_hint">Service host</string>
+    <string name="vault_host_placeholder">github.com</string>
+    <string name="vault_scope_hint">Repository scope</string>
+    <string name="vault_scope_placeholder">owner/repo, owner/* or *</string>
+    <string name="vault_scope_summary">Limits which repositories this credential may be used for. Leave empty to allow all repositories on this host.</string>
+    <string name="vault_kind_title">Type</string>
+    <string name="vault_kind_github">GitHub</string>
+    <string name="vault_kind_gitlab">GitLab</string>
+    <string name="vault_kind_generic">Generic</string>
+    <string name="vault_save">Save</string>
+    <string name="vault_cancel">Cancel</string>
+    <string name="vault_sync_button">Sync to credential vault (for Git push)</string>
+    <string name="vault_syncing">Syncing…</string>
+    <string name="vault_verify_button">Verify</string>
+    <string name="vault_verifying">Verifying…</string>
+    <string name="vault_verify_result_title">Verification result</string>
+    <string name="vault_delete">Revoke</string>
+    <string name="vault_replace">Replace</string>
+    <string name="vault_copy_mask">Copy masked value</string>
+    <string name="vault_use_once">Use for this session</string>
+    <string name="vault_revoked">Revoked</string>
+    <string name="vault_revoked_summary">The encrypted secret has been permanently deleted.</string>
+    <string name="vault_last_used">Last used %s</string>
+    <string name="vault_never_used">Never used</string>
+    <string name="vault_saved">Credential saved</string>
+    <string name="vault_revoked_toast">Credential revoked</string>
+    <string name="vault_mask_copied">Masked value copied</string>
+    <string name="vault_confirm_revoke_title">Revoke credential</string>
+    <string name="vault_confirm_revoke_summary">The encrypted secret will be permanently deleted and can no longer be recovered. Continue?</string>
+    <string name="vault_confirm">Confirm</string>
+    <string name="vault_audit_title">Recent usage</string>
+    <string name="vault_audit_empty">No credential usage recorded yet.</string>
+    <string name="vault_audit_entry">%1$s · %2$s</string>
+    <string name="vault_audit_success">succeeded</string>
+    <string name="vault_audit_failed">failed</string>
+    <string name="vault_audit_repository">repository %s</string>
+
+    <!-- 错误提示 -->
+    <string name="vault_err_secret_save_failed">Failed to save credential</string>
+    <string name="vault_err_secret_dir_failed">Failed to create credential storage directory</string>
+</resources>
