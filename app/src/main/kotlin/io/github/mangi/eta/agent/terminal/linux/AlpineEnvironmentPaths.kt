@@ -12,6 +12,9 @@ internal object AlpineEnvironmentPaths {
     const val PYTHON_TOOLS_MARKER = ".eta-python-tools-ready"
     const val NODE_TOOLS_MARKER = ".eta-node-tools-ready"
     const val SSH_TOOLS_MARKER = ".eta-ssh-tools-ready"
+    const val BUILD_TOOLS_MARKER = ".eta-build-tools-ready"
+    const val TERMINAL_TOOLS_MARKER = ".eta-terminal-tools-ready"
+    const val DOCUMENT_TOOLS_MARKER = ".eta-document-tools-ready"
     const val MAGPIE_MARKER = ".eta-magpie-ready"
     const val TOOLSET_REVISION = 1
     const val APK_ANALYSIS_REVISION = 1
@@ -19,6 +22,9 @@ internal object AlpineEnvironmentPaths {
     // revision 2：Debian 规格补装 libatomic1，已就绪环境需重走安装补齐依赖。
     const val NODE_TOOLS_REVISION = 2
     const val SSH_TOOLS_REVISION = 1
+    const val BUILD_TOOLS_REVISION = 1
+    const val TERMINAL_TOOLS_REVISION = 1
+    const val DOCUMENT_TOOLS_REVISION = 1
     const val MAGPIE_REVISION = 1
 
     fun environmentDir(context: Context): File =

@@ -36,6 +36,8 @@ internal data class LinuxPackageSpec(
     val packages: List<String> = emptyList(),
     val managedTool: ManagedLinuxTool? = null,
     val setupScript: String? = null,
+    /** 体积较大的工具链下载与解包耗时更久，允许按 profile 放宽安装超时。 */
+    val installTimeoutSeconds: Long = 600L,
 )
 
 internal data class LinuxPackageProfile(
@@ -99,7 +101,52 @@ internal object LinuxPackageProfiles {
             ),
         ),
     )
-    val ALL = listOf(PYTHON, NODE, SSH)
+    val BUILD_TOOLS = LinuxPackageProfile(
+        id = "build-tools",
+        markerName = AlpineEnvironmentPaths.BUILD_TOOLS_MARKER,
+        revision = AlpineEnvironmentPaths.BUILD_TOOLS_REVISION,
+        specs = mapOf(
+            LinuxDistribution.ALPINE to LinuxPackageSpec(
+                packages = listOf("build-base", "cmake", "pkgconf", "binutils"),
+                installTimeoutSeconds = 1800L,
+            ),
+            LinuxDistribution.DEBIAN to LinuxPackageSpec(
+                packages = listOf("gcc", "g++", "make", "cmake", "pkg-config", "libc6-dev", "binutils"),
+                installTimeoutSeconds = 1800L,
+            ),
+        ),
+    )
+    val TERMINAL_TOOLS = LinuxPackageProfile(
+        id = "terminal-tools",
+        markerName = AlpineEnvironmentPaths.TERMINAL_TOOLS_MARKER,
+        revision = AlpineEnvironmentPaths.TERMINAL_TOOLS_REVISION,
+        specs = mapOf(
+            LinuxDistribution.ALPINE to LinuxPackageSpec(
+                packages = listOf("tmux", "lsof", "strace", "fzf", "tree", "bat", "7zip"),
+            ),
+            LinuxDistribution.DEBIAN to LinuxPackageSpec(
+                packages = listOf("tmux", "lsof", "strace", "fzf", "tree", "bat", "7zip"),
+            ),
+        ),
+    )
+    val DOCUMENT_TOOLS = LinuxPackageProfile(
+        id = "document-tools",
+        markerName = AlpineEnvironmentPaths.DOCUMENT_TOOLS_MARKER,
+        revision = AlpineEnvironmentPaths.DOCUMENT_TOOLS_REVISION,
+        specs = mapOf(
+            LinuxDistribution.ALPINE to LinuxPackageSpec(
+                packages = listOf(
+                    "poppler-utils", "tesseract-ocr", "tesseract-ocr-data-chi_sim", "ffmpeg",
+                ),
+                installTimeoutSeconds = 1800L,
+            ),
+            LinuxDistribution.DEBIAN to LinuxPackageSpec(
+                packages = listOf("poppler-utils", "tesseract-ocr", "tesseract-ocr-chi-sim", "ffmpeg"),
+                installTimeoutSeconds = 1800L,
+            ),
+        ),
+    )
+    val ALL = listOf(PYTHON, NODE, SSH, BUILD_TOOLS, TERMINAL_TOOLS, DOCUMENT_TOOLS)
 }
 
 internal fun linuxPackageProfileReady(rootfs: File, profile: LinuxPackageProfile): Boolean {
@@ -149,6 +196,7 @@ internal class LinuxPackageProfileInstaller(
         }
 
         val spec = profile.spec(distribution)
+        val installTimeoutSeconds = spec.installTimeoutSeconds.coerceAtLeast(INSTALL_TIMEOUT_SECONDS)
         spec.managedTool?.let { tool ->
             val installed = managedToolInstaller.install(
                 tool = tool,
@@ -178,7 +226,7 @@ internal class LinuxPackageProfileInstaller(
         if (spec.packages.isNotEmpty()) {
             val installResult = InstallerShellRunner.run(
                 command = "$packageHelper install ${spec.packages.joinToString(" ")}",
-                timeoutSeconds = INSTALL_TIMEOUT_SECONDS,
+                timeoutSeconds = installTimeoutSeconds,
                 environment = distribution.terminalEnvironment,
                 linuxRootfsPath = rootfs.absolutePath,
             )
@@ -205,7 +253,7 @@ internal class LinuxPackageProfileInstaller(
         }
         val result = InstallerShellRunner.run(
             command = activateCommand,
-            timeoutSeconds = INSTALL_TIMEOUT_SECONDS,
+            timeoutSeconds = installTimeoutSeconds,
             environment = distribution.terminalEnvironment,
             linuxRootfsPath = rootfs.absolutePath,
         )

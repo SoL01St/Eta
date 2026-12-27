@@ -63,6 +63,9 @@ private enum class InstallTarget {
     PYTHON,
     NODE,
     SSH,
+    BUILD_TOOLS,
+    TERMINAL_TOOLS,
+    DOCUMENT_TOOLS,
 }
 
 private data class PackageProfileUi(
@@ -98,6 +101,27 @@ private val packageProfileUis = listOf(
         titleRes = R.string.linux_ssh_tools,
         summaryRes = R.string.linux_ssh_tools_summary,
         readyRes = R.string.linux_ssh_tools_ready,
+    ),
+    PackageProfileUi(
+        target = InstallTarget.BUILD_TOOLS,
+        profile = LinuxPackageProfiles.BUILD_TOOLS,
+        titleRes = R.string.linux_build_tools,
+        summaryRes = R.string.linux_build_tools_summary,
+        readyRes = R.string.linux_build_tools_ready,
+    ),
+    PackageProfileUi(
+        target = InstallTarget.TERMINAL_TOOLS,
+        profile = LinuxPackageProfiles.TERMINAL_TOOLS,
+        titleRes = R.string.linux_terminal_tools,
+        summaryRes = R.string.linux_terminal_tools_summary,
+        readyRes = R.string.linux_terminal_tools_ready,
+    ),
+    PackageProfileUi(
+        target = InstallTarget.DOCUMENT_TOOLS,
+        profile = LinuxPackageProfiles.DOCUMENT_TOOLS,
+        titleRes = R.string.linux_document_tools,
+        summaryRes = R.string.linux_document_tools_summary,
+        readyRes = R.string.linux_document_tools_ready,
     ),
 )
 

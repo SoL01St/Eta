@@ -1017,6 +1017,15 @@
   <string name="linux_ssh_tools">SSH 遠端連線</string>
   <string name="linux_ssh_tools_summary">安裝完整 OpenSSH（sshd、ssh-keygen、ssh-agent 與 sftp-server）；基礎環境已含 ssh/scp/sftp 用戶端</string>
   <string name="linux_ssh_tools_ready">sshd、ssh-keygen 與 ssh-agent 已就緒</string>
+  <string name="linux_build_tools">編譯工具鏈</string>
+  <string name="linux_build_tools_summary">安裝 gcc / g++、make、cmake、pkg-config 與 binutils；用於編譯原生相依、處理原始碼安裝與建置擴充</string>
+  <string name="linux_build_tools_ready">gcc、make 與 cmake 已就緒</string>
+  <string name="linux_terminal_tools">終端小工具</string>
+  <string name="linux_terminal_tools_summary">安裝 tmux 工作階段保活、lsof / strace 排障、fzf / tree / bat 瀏覽與 7zip 壓縮解壓</string>
+  <string name="linux_terminal_tools_ready">tmux、lsof、strace 與 7zip 等已就緒</string>
+  <string name="linux_document_tools">文件與媒體工具</string>
+  <string name="linux_document_tools_summary">安裝 poppler-utils 擷取 PDF 文字、Tesseract 中文 OCR 與 ffmpeg 影音轉碼</string>
+  <string name="linux_document_tools_ready">PDF 擷取、中文 OCR 與 ffmpeg 已就緒</string>
   <string name="linux_profile_dependency_missing">請先安裝 %1$s</string>
   <string name="linux_profile_stage_checking">檢查 Linux 基礎環境</string>
   <string name="linux_profile_stage_downloading">下載%1$s</string>

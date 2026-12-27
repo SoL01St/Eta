@@ -1035,6 +1035,15 @@
   <string name="linux_ssh_tools">SSH remote access</string>
   <string name="linux_ssh_tools_summary">Install the full OpenSSH suite (sshd, ssh-keygen, ssh-agent, and sftp-server); the base environment already includes the ssh/scp/sftp client</string>
   <string name="linux_ssh_tools_ready">sshd, ssh-keygen, and ssh-agent are ready</string>
+  <string name="linux_build_tools">Build toolchain</string>
+  <string name="linux_build_tools_summary">Install gcc/g++, make, cmake, pkg-config and binutils for native dependencies, source builds and extension modules</string>
+  <string name="linux_build_tools_ready">gcc, make and cmake are ready</string>
+  <string name="linux_terminal_tools">Terminal utilities</string>
+  <string name="linux_terminal_tools_summary">Install tmux for persistent sessions, lsof/strace for troubleshooting, fzf/tree/bat for browsing, and 7zip for archives</string>
+  <string name="linux_terminal_tools_ready">tmux, lsof, strace, 7zip and friends are ready</string>
+  <string name="linux_document_tools">Document and media tools</string>
+  <string name="linux_document_tools_summary">Install poppler-utils for PDF text, Tesseract with Chinese OCR data, and ffmpeg for audio/video transcoding</string>
+  <string name="linux_document_tools_ready">PDF text extraction, Chinese OCR and ffmpeg are ready</string>
   <string name="linux_profile_dependency_missing">Install %1$s first</string>
   <string name="linux_profile_stage_checking">Checking the Linux base environment</string>
   <string name="linux_profile_stage_downloading">Downloading %1$s</string>

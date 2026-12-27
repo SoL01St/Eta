@@ -123,6 +123,17 @@ class AlpineEnvironmentInstallerTest {
         )
         LinuxDistribution.entries.forEach { distribution ->
             assertTrue(LinuxPackageProfiles.SSH.spec(distribution).packages.isNotEmpty())
+            assertTrue(
+                LinuxPackageProfiles.BUILD_TOOLS.spec(distribution).packages.any {
+                    it == "build-base" || it == "gcc"
+                },
+            )
+            assertTrue(LinuxPackageProfiles.TERMINAL_TOOLS.spec(distribution).packages.contains("tmux"))
+            assertTrue(
+                LinuxPackageProfiles.DOCUMENT_TOOLS.spec(distribution).packages.any {
+                    it.startsWith("tesseract-ocr-")
+                },
+            )
         }
         LinuxPackageProfiles.ALL.forEach { profile ->
             assertTrue(profile.markerName.startsWith(".eta-"))
