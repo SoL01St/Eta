@@ -42,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
@@ -203,6 +204,49 @@ internal fun CredentialVaultScreen(
                                 )
                             },
                         )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = stringResource(R.string.vault_kind_title),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                CredentialKind.entries.forEach { option ->
+                                    val selected = kind == option
+                                    TextButton(
+                                        text = stringResource(
+                                            when (option) {
+                                                CredentialKind.GITHUB -> R.string.vault_kind_github
+                                                CredentialKind.GITLAB -> R.string.vault_kind_gitlab
+                                                CredentialKind.GENERIC -> R.string.vault_kind_generic
+                                            },
+                                        ),
+                                        onClick = {
+                                            kind = option
+                                            when (option) {
+                                                CredentialKind.GITHUB -> hostState.setTextCompat("github.com")
+                                                CredentialKind.GITLAB -> hostState.setTextCompat("gitlab.com")
+                                                CredentialKind.GENERIC -> {
+                                                    val currentHost = hostState.text.toString().trim()
+                                                    if (currentHost.isBlank() || currentHost == "github.com" || currentHost == "gitlab.com") {
+                                                        hostState.clearText()
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        colors = if (selected) {
+                                            ButtonDefaults.textButtonColorsPrimary()
+                                        } else {
+                                            ButtonDefaults.textButtonColors()
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
                         GlassTextField(
                             state = hostState,
                             lineLimits = TextFieldLineLimits.SingleLine,
@@ -216,24 +260,6 @@ internal fun CredentialVaultScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         FooterHint(text = stringResource(R.string.vault_scope_summary))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            CredentialKind.entries.forEach { option ->
-                                TextButton(
-                                    text = stringResource(
-                                        when (option) {
-                                            CredentialKind.GITHUB -> R.string.vault_kind_github
-                                            CredentialKind.GITLAB -> R.string.vault_kind_gitlab
-                                            CredentialKind.GENERIC -> R.string.vault_kind_generic
-                                        },
-                                    ),
-                                    onClick = { kind = option },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
                         error?.let { message ->
                             Text(
                                 text = message,
