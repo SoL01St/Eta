@@ -128,22 +128,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val allInHeartbeatHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val allInHeartbeat = object : Runnable {
-        override fun run() {
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                AllInGatewayController.heartbeat(this@MainActivity)
-                allInHeartbeatHandler.postDelayed(this, 5_000L)
-            }
-        }
-    }
-
     override fun onStart() {
         super.onStart()
-        AllInGatewayController.heartbeat(this)
         AllInGatewayController.ensureRunningFromForeground(this)
-        allInHeartbeatHandler.removeCallbacks(allInHeartbeat)
-        allInHeartbeatHandler.postDelayed(allInHeartbeat, 5_000L)
         startedInstances.add(this)
         isInForeground = true
         AgentRuntimeService.onEtaUiVisibilityChanged()
@@ -154,7 +141,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        allInHeartbeatHandler.removeCallbacks(allInHeartbeat)
         window.clearFlags(FLAG_KEEP_SCREEN_ON)
         startedInstances.remove(this)
         isInForeground = startedInstances.isNotEmpty() || isChangingConfigurations
@@ -179,7 +165,6 @@ class MainActivity : ComponentActivity() {
         AndroidAgentLogger.info(
             "Agent UI destroyed: task=$taskId changing_configuration=$isChangingConfigurations finishing=$isFinishing",
         )
-        if (isFinishing && !isChangingConfigurations) AllInGatewayController.onEtaHostDestroyed(this)
         super.onDestroy()
     }
 

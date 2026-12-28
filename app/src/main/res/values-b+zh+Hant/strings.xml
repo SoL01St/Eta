@@ -1865,6 +1865,7 @@
   <string name="magpie_msg_open_web_failed">無法開啟 Magpie 管理頁</string>
   <string name="magpie_msg_install_failed">安裝失敗：%1$s</string>
   <string name="magpie_err_gateway_not_running">本機 Magpie 閘道未執行，請於 Linux 工具環境 → Magpie 中啟動。</string>
+  <string name="allin_err_gateway_not_running">內嵌 All-in 閘道未執行，請回到 EtaX 重新開啟 All-in 閘道開關。</string>
   <string name="allin_provider_shortcut_title">AllIn 本機閘道</string>
   <string name="allin_provider_shortcut_summary_on">已開啟 · 127.0.0.1:%1$d</string>
   <string name="allin_provider_shortcut_summary_off">已關閉 · 點選開啟或管理</string>

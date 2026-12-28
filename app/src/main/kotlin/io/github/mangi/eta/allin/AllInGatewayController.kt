@@ -2,6 +2,8 @@ package io.github.mangi.eta.allin
 
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.util.Base64
 import com.gaeul.allin.GatewayService
 import com.gaeul.allin.KeepAliveScheduler
@@ -44,6 +46,9 @@ object AllInGatewayController {
     private const val ALLIN_KEY_HOST_HEARTBEAT = "etax_host_heartbeat"
     private const val ALLIN_PORT_SCAN_END = 3599
 
+    /** 宿主心跳周期；GatewayService 看门狗超时 30s，10s 心跳可容忍两次缺失。 */
+    private const val HEARTBEAT_INTERVAL_MS = 10_000L
+
     const val EMBEDDED_VERSION = com.gaeul.allin.BuildConfig.ALLIN_VERSION
 
     const val LOCAL_PROVIDER_ID = "local-allin"
@@ -61,6 +66,20 @@ object AllInGatewayController {
         val syncAttempted: Boolean,
         val syncError: Boolean = false,
     )
+
+    private val heartbeatHandler = Handler(Looper.getMainLooper())
+    private var heartbeatApp: Context? = null
+    private val heartbeatTicker = object : Runnable {
+        override fun run() {
+            val app = heartbeatApp ?: return
+            if (!isEnabled(app)) {
+                stopHeartbeat()
+                return
+            }
+            writeHostState(app, active = true)
+            heartbeatHandler.postDelayed(this, HEARTBEAT_INTERVAL_MS)
+        }
+    }
 
     private val probeClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -96,8 +115,14 @@ object AllInGatewayController {
 
     private fun applyGatewaySwitch(app: Context, enabled: Boolean) {
         writeAllinGatewayEnabled(app, enabled)
-        writeHostState(app, active = enabled)
-        if (enabled) startGatewayNow(app) else stopGatewayNow(app)
+        if (enabled) {
+            startGatewayNow(app)
+            startHeartbeat(app)
+        } else {
+            stopHeartbeat()
+            writeHostState(app, active = false)
+            stopGatewayNow(app)
+        }
     }
 
     private fun writeAllinGatewayEnabled(app: Context, enabled: Boolean) {
@@ -171,12 +196,12 @@ object AllInGatewayController {
     /** EtaApp.onCreate（仅主进程）调用：开关开启时随 EtaX 拉起，关闭时不启动。 */
     fun onAppCreate(context: Context) {
         val app = context.applicationContext
-        writeHostState(app, active = true)
         if (isEnabled(app)) {
             applyGatewaySwitch(app, true)
         } else {
             // 确保关闭状态下进入 All-in 面板也不会因上游默认 true 而自启
             writeAllinGatewayEnabled(app, false)
+            stopHeartbeat()
             stopGatewayNow(app)
         }
     }
@@ -184,9 +209,29 @@ object AllInGatewayController {
     /** MainActivity.onCreate 前台兜底：若 Application.onCreate 因后台 FGS 限制被拦截，进入前台后补齐。 */
     fun ensureRunningFromForeground(context: Context) {
         val app = context.applicationContext
-        if (!isEnabled(app) || isRunning()) return
+        if (!isEnabled(app)) return
+        if (heartbeatApp == null) startHeartbeat(app)
+        if (isRunning()) return
         writeAllinGatewayEnabled(app, true)
         startGatewayNow(app)
+    }
+
+    /**
+     * 进程级宿主心跳：只要 EtaX 主进程存活且总开关开启，就持续刷新
+     * `magpie_prefs.etax_host_heartbeat`，不再依赖 MainActivity 处于 STARTED。
+     * GatewayService 的 checkEtaHostTask 以 30s 为超时窗口；进程被杀后心跳自然中断，
+     * 看门狗会停止服务并复位开关，保留原有「宿主不在则网关不残留」的清理语义。
+     */
+    private fun startHeartbeat(app: Context) {
+        heartbeatApp = app
+        writeHostState(app, active = true)
+        heartbeatHandler.removeCallbacks(heartbeatTicker)
+        heartbeatHandler.postDelayed(heartbeatTicker, HEARTBEAT_INTERVAL_MS)
+    }
+
+    private fun stopHeartbeat() {
+        heartbeatApp = null
+        heartbeatHandler.removeCallbacks(heartbeatTicker)
     }
 
     private fun writeHostState(app: Context, active: Boolean) {
@@ -198,23 +243,11 @@ object AllInGatewayController {
             .apply()
     }
 
-    /** EtaX 主 Activity 可见期间每 5 秒刷新一次宿主心跳。 */
+    /** 兼容入口：立即刷新一次宿主心跳，并确保进程级心跳循环在跑（与 Activity 前后台无关）。 */
     fun heartbeat(context: Context) {
         val app = context.applicationContext
         if (!isEnabled(app)) return
-        app.getSharedPreferences(ALLIN_PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(ALLIN_KEY_EMBEDDED, true)
-            .putBoolean(ALLIN_KEY_HOST_ACTIVE, true)
-            .putLong(ALLIN_KEY_HOST_HEARTBEAT, System.currentTimeMillis())
-            .apply()
-    }
-
-    /** EtaX 主任务真正销毁时调用；仅停止内嵌网关，不影响 All-in 面板数据。 */
-    fun onEtaHostDestroyed(context: Context) {
-        val app = context.applicationContext
-        writeHostState(app, active = false)
-        stopGatewayNow(app)
+        if (heartbeatApp == null) startHeartbeat(app) else writeHostState(app, active = true)
     }
 
     /** 读取 All-in 网关口令（config.json 的 server.authKey），供 Eta 侧 bearer 认证使用。 */

@@ -1992,6 +1992,7 @@
   <string name="magpie_msg_open_web_failed">Could not open Magpie Web UI</string>
   <string name="magpie_msg_install_failed">Installation failed at stage: %1$s</string>
   <string name="magpie_err_gateway_not_running">Local Magpie gateway is not running. Start it in Linux environment → Magpie.</string>
+  <string name="allin_err_gateway_not_running">Embedded All-in gateway is not running. Reopen EtaX and turn the All-in gateway switch back on.</string>
   <string name="allin_provider_shortcut_title">AllIn Local Gateway</string>
   <string name="allin_provider_shortcut_summary_on">Enabled · 127.0.0.1:%1$d</string>
   <string name="allin_provider_shortcut_summary_off">Disabled · Tap to enable or manage</string>

@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.model.provider
 
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.magpie.MagpieGatewayHost
+import io.github.mangi.eta.allin.AllInGatewayController
 import io.github.mangi.eta.agent.runtime.AgentRunController
 import io.github.mangi.eta.agent.auth.CodexOAuth
 import io.github.mangi.eta.core.AppStrings
@@ -67,13 +68,21 @@ internal object AuthorizedProviderHttp {
             } catch (failure: Throwable) {
                 controller.throwIfCancelled()
                 if (isConnectException(failure) && MagpieGatewayHost.isLocalMagpieEndpoint(request.url)) {
+                    val embeddedAllIn = providerId == AllInGatewayController.LOCAL_PROVIDER_ID
                     throw AgentModelFailure(
                         code = "LOCAL_MAGPIE_UNAVAILABLE",
                         retryable = false,
-                        message = AppStrings.get(
-                            R.string.magpie_err_gateway_not_running,
-                            "本机 Magpie 网关未运行，请在 Linux 工具环境 → Magpie 中启动。",
-                        ),
+                        message = if (embeddedAllIn) {
+                            AppStrings.get(
+                                R.string.allin_err_gateway_not_running,
+                                "内嵌 All-in 网关未运行，请回到 EtaX 重新开启 All-in 网关开关。",
+                            )
+                        } else {
+                            AppStrings.get(
+                                R.string.magpie_err_gateway_not_running,
+                                "本机 Magpie 网关未运行，请在 Linux 工具环境 → Magpie 中启动。",
+                            )
+                        },
                     )
                 }
                 throw failure
