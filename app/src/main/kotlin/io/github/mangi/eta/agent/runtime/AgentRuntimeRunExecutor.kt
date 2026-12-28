@@ -787,6 +787,11 @@ internal class AgentRuntimeRunExecutor(
                 deviceProfile = deviceProfile,
                 toolFilter = effectiveToolFilter,
                 toolExecutor = effectiveToolExecutor,
+                unavailableToolMessage = if (orchestratorActive) { name ->
+                    "当前为双阶段编排的规划只读阶段，禁止直接调用 $name；请先用只读工具摸底，再调用 handoff_to_executor 交由执行层完成。"
+                } else { name ->
+                    "工具未在本轮能力目录中提供，请使用当前可用工具（$name）"
+                },
                 loopGuardConfig = normalLoopGuardConfig,
                 maxRounds = if (isMindPulseRun) MindDeepResearchRunner.MAX_RESEARCH_ROUNDS else null,
                 repeatToolBreakerEnabled = isMindPulseRun,

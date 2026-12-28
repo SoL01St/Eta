@@ -23,25 +23,25 @@ internal data class AgentRoundBudget(
             wireValue = "light",
             normalHardStop = 12,
             executorHardStop = 18,
-            orchestratorMaxCycles = 4,
+            orchestratorMaxCycles = 3,
         ),
         STANDARD(
             wireValue = "standard",
             normalHardStop = 18,
             executorHardStop = 28,
-            orchestratorMaxCycles = 6,
+            orchestratorMaxCycles = 3,
         ),
         HEAVY(
             wireValue = "heavy",
             normalHardStop = 35,
             executorHardStop = 50,
-            orchestratorMaxCycles = 10,
+            orchestratorMaxCycles = 6,
         ),
         CUSTOM(
             wireValue = "custom",
             normalHardStop = 18,
             executorHardStop = 28,
-            orchestratorMaxCycles = 6,
+            orchestratorMaxCycles = 3,
         ),
         ;
 

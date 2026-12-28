@@ -63,6 +63,9 @@ internal class AgentLoop(
     private val emitLoopGuardHardStopToUser: Boolean = true,
     private val externalSteeringPending: (() -> Boolean)? = null,
     private val earlyStopToolName: String? = null,
+    private val unavailableToolMessage: (String) -> String = { name ->
+        "工具未在本轮能力目录中提供，请使用当前可用工具"
+    },
     private val maxRounds: Int? = null,
     private val repeatToolBreakerEnabled: Boolean = false,
     subagentsDigestProvider: (() -> String)? = null,
@@ -1012,7 +1015,7 @@ internal class AgentLoop(
                 round = round,
                 toolCall = toolCall,
                 code = "TOOL_NOT_AVAILABLE",
-                message = "工具未在本轮能力目录中提供，请使用当前可用工具",
+                message = unavailableToolMessage(toolCall.name),
             )
         }
         val roundCall = if (toolCall.round == round) toolCall else toolCall.copy(round = round)

@@ -275,6 +275,30 @@ class AgentModelClientLoopTest {
     }
 
     @Test
+    fun unavailableToolMessageGuidesPlannerToHandoff() {
+        val provider = ScriptedProvider(
+            listOf(
+                { _, _ -> assistant(finishReason = "tool_calls", toolCalls = listOf(toolCall("t-1", "terminal", """{"command":"ls"}"""))) },
+                { request, _ ->
+                    assertTrue(request.messages.toString().contains("规划只读阶段"))
+                    assertTrue(request.messages.toString().contains("handoff_to_executor"))
+                    assistant(content = "已按规划阶段要求交接", finishReason = "stop")
+                },
+            ),
+        )
+        AgentModelClient.complete(
+            config = modelConfig(),
+            prompt = "查看目录",
+            toolExecutor = AgentModelClient.ToolExecutor { error("规划阶段不应执行 terminal") },
+            provider = provider,
+            toolFilter = { JSONArray() },
+            unavailableToolMessage = { name ->
+                "当前为双阶段编排的规划只读阶段，禁止直接调用 $name；请先用只读工具摸底，再调用 handoff_to_executor 交由执行层完成。"
+            },
+        )
+    }
+
+    @Test
     fun hiddenLocalSearchCannotBeExecutedAsAFunctionDuringHostedSearch() {
         val provider = ScriptedProvider(
             listOf(

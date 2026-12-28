@@ -140,6 +140,9 @@ internal object AgentModelClient {
         emitLoopGuardHardStopToUser: Boolean = true,
         externalSteeringPending: (() -> Boolean)? = null,
         earlyStopToolName: String? = null,
+        unavailableToolMessage: (String) -> String = { name ->
+            "工具未在本轮能力目录中提供，请使用当前可用工具"
+        },
         onLoopStopMeta: ((AgentLoop.StopMeta) -> Unit)? = null,
         onEvent: (AgentEvent) -> Unit = {},
     ): ModelResponse.Text {
@@ -309,6 +312,7 @@ internal object AgentModelClient {
             emitLoopGuardHardStopToUser = emitLoopGuardHardStopToUser,
             externalSteeringPending = externalSteeringPending,
             earlyStopToolName = earlyStopToolName,
+            unavailableToolMessage = unavailableToolMessage,
         )
         onForkHistoryProviderReady?.invoke(loop::completedHistoryForFork)
         val result = try {
