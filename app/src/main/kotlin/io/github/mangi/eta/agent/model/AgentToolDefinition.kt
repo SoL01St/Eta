@@ -47,11 +47,14 @@ internal data class AgentToolDefinition(
         )
 
         fun fromJsonArray(tools: JSONArray): List<AgentToolDefinition> = buildList {
+            // 同名工具只保留首次出现：上游网关（OpenAI / Anthropic / Responses 兼容层）对重复
+            // function name 会直接拒绝整轮请求，部分中转更会包装成流内 response.failed。
+            val seenNames = HashSet<String>()
             for (index in 0 until tools.length()) {
                 val item = tools.optJSONObject(index) ?: continue
                 val function = item.optJSONObject("function") ?: item
                 val name = function.optString("name").trim()
-                if (name.isEmpty()) continue
+                if (name.isEmpty() || !seenNames.add(name)) continue
                 val parameters = function.optJSONObject("parameters")
                 add(
                     AgentToolDefinition(

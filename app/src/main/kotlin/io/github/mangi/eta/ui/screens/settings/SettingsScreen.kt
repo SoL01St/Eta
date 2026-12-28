@@ -728,6 +728,14 @@ private fun SettingsPageContent(
                         history = enhancementHistory,
                     )
                 }
+                if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.route_skills), stringResource(R.string.settings_skills_summary), "skills 技能")) {
+    ArrowPreference(
+                        title = stringResource(R.string.route_skills),
+                        summary = stringResource(R.string.settings_skills_summary),
+                        onClick = { onNavigate(AppRoute.Skills) },
+                        holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Skills),
+                    )
+                }
                 if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.route_plugins), stringResource(R.string.settings_plugins_summary),  "插件 连接器 plugin connector")) {
     ArrowPreference(
                         title = stringResource(R.string.route_plugins),

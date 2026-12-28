@@ -200,8 +200,12 @@ internal object ResponsesRequestBuilder {
         tools: List<AgentToolDefinition>,
         hostedWebSearchEnabled: Boolean,
     ): JSONArray = JSONArray().also { result ->
+        // 同名工具只能出现一次：部分 Responses 兼容网关遇到重复 function name 会在流内直接返回
+        // response.failed（如 upstream_error "server inner"），表现为「连接中断」而非参数错误。
+        val seenNames = HashSet<String>()
         for (tool in tools) {
             if (hostedWebSearchEnabled && tool.name == "web_search") continue
+            if (!seenNames.add(tool.name)) continue
             result.put(
                 JSONObject()
                     .put("type", "function")

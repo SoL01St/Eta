@@ -323,6 +323,61 @@ class AgentPromptBuilderTest {
         assertEquals("Pixel 11 Pro | Android 17 (API 37)", deduped.formatSummary())
     }
 
+    @Test
+    fun pureChatWithoutToolsStripsToolGuidanceAndForbidsRawToolMarkup() {
+        val skill = SkillIndexEntry(
+            id = "screen-audit",
+            name = "屏幕审计",
+            description = "检查屏幕",
+            rootPath = "/skills/screen-audit",
+            skillFilePath = "/skills/screen-audit/SKILL.md",
+            hasScripts = false,
+            hasReferences = false,
+            hasAssets = false,
+            hasEvals = false,
+        )
+        val memory = AgentMemoryContext(
+            enabled = true,
+            revision = "c".repeat(64),
+            byteSize = 64,
+            coreContent = "# 核心记忆\n用户偏好中文",
+            coreTruncated = true,
+            headingIndex = "# 核心记忆",
+            coreBudgetChars = 8_000,
+        )
+        val config = modelConfig("", terminalTools = true, browserTools = true, subagentTools = true)
+        val pure = AgentPromptBuilder.buildSystemMessages(
+            config = config,
+            skillContext = SkillContext(installedSkills = listOf(skill)),
+            memoryContext = memory,
+            rootAvailable = true,
+            visibleToolNames = emptySet(),
+        ).systemContents().joinToString("\n")
+        assertFalse(pure.contains("<terminal_and_files>"))
+        assertFalse(pure.contains("<web_and_browser>"))
+        assertFalse(pure.contains("<subagent>"))
+        assertFalse(pure.contains("<available_skills>"))
+        assertFalse(pure.contains("skills_read"))
+        assertFalse(pure.contains("memory_write"))
+        assertFalse(pure.contains("mind_read"))
+        assertFalse(pure.contains("ask_user_question"))
+        assertFalse(pure.contains("get_current_context"))
+        assertTrue(pure.contains("纯对话模式"))
+        assertTrue(pure.contains("禁止输出任何工具调用标记"))
+        assertTrue(pure.contains("用户偏好中文"))
+
+        val full = AgentPromptBuilder.buildSystemMessages(
+            config = config,
+            skillContext = SkillContext(installedSkills = listOf(skill)),
+            memoryContext = memory,
+            rootAvailable = true,
+            visibleToolNames = setOf("get_current_context", "terminal", "memory_get"),
+        ).systemContents().joinToString("\n")
+        assertTrue(full.contains("get_current_context"))
+        assertTrue(full.contains("memory_write"))
+        assertTrue(full.contains("<available_skills>"))
+    }
+
     private fun modelConfig(
         systemPrompt: String,
         terminalTools: Boolean,
