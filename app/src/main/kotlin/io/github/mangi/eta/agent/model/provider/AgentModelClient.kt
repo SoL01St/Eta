@@ -33,6 +33,10 @@ import io.github.mangi.eta.agent.model.AgentContextSnapshot
 import io.github.mangi.eta.agent.model.AgentConversationCodec
 import io.github.mangi.eta.agent.model.AgentLoop
 import io.github.mangi.eta.agent.model.AgentLoopGuard
+import io.github.mangi.eta.agent.inspect.AppInspectConfig
+import io.github.mangi.eta.agent.inspect.AppInspectPreferences
+import io.github.mangi.eta.agent.inspect.AppInspectTier
+import io.github.mangi.eta.agent.runtime.AgentAppContext
 import io.github.mangi.eta.agent.model.AgentMessage
 import io.github.mangi.eta.agent.model.AgentPromptBuilder
 import io.github.mangi.eta.agent.model.AgentToolBatchRecovery
@@ -155,7 +159,10 @@ internal object AgentModelClient {
         val initialCapabilities = capabilitiesProvider()
         fun toolsFor(capabilities: AgentToolCapabilities): List<AgentToolDefinition> {
             if (rewriteReply || activeProfile == AgentToolProfile.PURE_CHAT) return emptyList()
+            val appInspect = AgentAppContext.resolve()?.let(AppInspectPreferences::config) ?: AppInspectConfig()
             val tools = AgentToolCatalog.build(
+                appInspectTools = appInspect.enabled,
+                appInspectAdvanced = appInspect.enabled && appInspect.effectiveTier == AppInspectTier.ADVANCED,
                 terminalTools = effectiveConfig.terminalTools,
                 browserTools = effectiveConfig.browserTools,
                 deviceDirectTools = effectiveConfig.deviceDirectTools,

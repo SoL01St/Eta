@@ -6,6 +6,9 @@ import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.agent.appfunctions.AppFunctionsTool
 import io.github.mangi.eta.agent.browser.AgentBrowserSession
 import io.github.mangi.eta.agent.context.PersonalSearchTools
+import io.github.mangi.eta.agent.inspect.AppInspectPreferences
+import io.github.mangi.eta.agent.inspect.AppInspectToolCatalog
+import io.github.mangi.eta.agent.inspect.AppInspectToolExecutor
 import io.github.mangi.eta.agent.device.BoundedRootCommandExecutor
 import io.github.mangi.eta.agent.device.DeviceControlUnavailableException
 import io.github.mangi.eta.agent.device.LocalNetworkPermission
@@ -140,6 +143,12 @@ internal class AgentLocalTools(
         foregroundAction = ::executeForegroundIntent,
     )
     private val imageTools = AgentImageTools(context, rootCommandExecutor, rootAvailable, imageBudgetProvider)
+    private val appInspectTools = AppInspectToolExecutor(
+        context = context,
+        runRootCommand = rootCommandExecutor::execute,
+        rootAvailable = rootAvailable,
+        activeDisplayId = { activeDisplayId },
+    )
     private val webTools = AgentWebTools(
         transport = WebHttpTransport(AgentHttpClient.client),
         localNetworkAccess = { LocalNetworkPermission.accessState(context).name.lowercase(Locale.ROOT) },
@@ -373,6 +382,18 @@ internal class AgentLocalTools(
                 "skills_list_curated" -> textResult(skillTools.listCurated())
                 "skills_inspect_github" -> textResult(skillTools.inspectGitHub(args))
                 "skills_install_from_github" -> textResult(skillTools.installFromGitHub(args))
+                AppInspectToolCatalog.TOOL_NAME -> {
+                    if (!appInspectEnabled()) {
+                        textResult(
+                            errorResult(
+                                "APP_INSPECT_DISABLED",
+                                "应用透视未开启，请到 设置 → 应用透视 里启用并添加放行名单，本次未执行",
+                            ),
+                        )
+                    } else {
+                        textResult(appInspectTools.execute(args))
+                    }
+                }
                 else -> textResult(
                     errorResult(
                         code = "UNKNOWN_TOOL",
@@ -546,6 +567,9 @@ internal class AgentLocalTools(
             },
         )
     }
+
+    private fun appInspectEnabled(): Boolean =
+        runCatching { AppInspectPreferences.config(context).enabled }.getOrDefault(false)
 
     private fun checkRoot(): String {
         val probe = RootAccess.request(requireContext())

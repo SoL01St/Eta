@@ -30,6 +30,8 @@ internal fun ChoiceChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentPaddingHorizontal: androidx.compose.ui.unit.Dp = 14.dp,
+    contentPaddingVertical: androidx.compose.ui.unit.Dp = 7.dp,
 ) {
     val colors = MiuixTheme.colorScheme
     val isDark = colors.background.luminance() < 0.5f
@@ -62,6 +64,6 @@ internal fun ChoiceChip(
             .semantics { this.selected = selected }
             .squircleSurface(color = container, cornerRadius = 16.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .padding(horizontal = contentPaddingHorizontal, vertical = contentPaddingVertical),
     )
 }

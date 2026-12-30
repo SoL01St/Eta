@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.model.catalog
 
+import io.github.mangi.eta.agent.inspect.AppInspectToolCatalog
 import io.github.mangi.eta.agent.plugin.tool.AgentPluginToolCatalog
 
 import io.github.mangi.eta.agent.tool.AgentConsolidatedTools
@@ -22,8 +23,13 @@ internal object AgentToolCatalog {
         capabilities: AgentToolCapabilities = AgentToolCapabilities(rootAvailable = true),
         localWebSearch: Boolean = true,
         disabledTools: Set<String> = emptySet(),
+        appInspectTools: Boolean = false,
+        appInspectAdvanced: Boolean = false,
     ): JSONArray =
         capabilities.project(JSONArray().also { tools ->
+            if (appInspectTools) {
+                AppInspectToolCatalog.appendTo(tools, advanced = appInspectAdvanced)
+            }
             AgentContextAppToolCatalog.appendTo(tools)
             AgentContextAppToolCatalog.appendAppFunctions(
                 tools = tools,

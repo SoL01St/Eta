@@ -84,3 +84,6 @@
 -keep class io.github.mangi.eta.agent.context.DmpSqliteQueryMain {
     public static void main(java.lang.String[]);
 }
+
+# 应用透视校准探针：原生引擎按类名 / 字段名在运行时内存里定位探针对象，必须保留类名与字段名。
+-keep class io.github.mangi.eta.agent.inspect.AppInspectCalibrationProbe { *; }
