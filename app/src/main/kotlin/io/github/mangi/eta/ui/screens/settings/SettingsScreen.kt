@@ -69,8 +69,6 @@ import io.github.mangi.eta.data.repository.RuntimeConfigRepository
 import io.github.mangi.eta.data.update.AppLatestRelease
 import io.github.mangi.eta.data.update.AppUpdateChecker
 import io.github.mangi.eta.ui.state.EnhancementSettingsHistory
-import io.github.mangi.eta.ui.components.AgentRoundBudgetDialog
-import io.github.mangi.eta.ui.components.formatRoundBudgetSummary
 import io.github.mangi.eta.ui.components.DialogActions
 import io.github.mangi.eta.ui.components.LanguagePreference
 import io.github.mangi.eta.ui.components.ScaffoldPage
@@ -497,36 +495,12 @@ private fun SettingsPageContent(
         }
     }
 
-    var roundBudget by remember(agentPrefs) { mutableStateOf(Prefs.roundBudget(agentPrefs)) }
-    val roundBudgetTitle = stringResource(R.string.round_budget_title)
-    val roundBudgetSummary = formatRoundBudgetSummary(roundBudget)
-    var showRoundBudgetDialog by remember { mutableStateOf(false) }
-    DisposableEffect(agentPrefs) {
-        val target = agentPrefs ?: return@DisposableEffect onDispose {}
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { changed, key ->
-            if (key == Prefs.Keys.AGENT_ROUND_BUDGET_JSON) roundBudget = Prefs.roundBudget(changed)
-        }
-        target.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { target.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
 
     ScaffoldPage(
         title = stringResource(R.string.ui_set_up_7debf9),
         onBack = onBack,
         overlay = {
-            AgentRoundBudgetDialog(
-                show = showRoundBudgetDialog,
-                currentBudget = roundBudget,
-                backdrop = currentGlassOverlayBackdrop(),
-                onDismiss = { showRoundBudgetDialog = false },
-                onSave = { updated ->
-                    if (Prefs.setRoundBudget(updated, EtaApp.serviceInstance)) {
-                        roundBudget = updated
-                        showRoundBudgetDialog = false
-                    } else Toast.makeText(context, context.getString(R.string.settings_write_failed), Toast.LENGTH_SHORT).show()
-                },
-            )
             val activeUpdate = availableUpdate ?: retainedUpdate
             GlassDialog(
                 show = availableUpdate != null,
@@ -595,12 +569,12 @@ private fun SettingsPageContent(
             }
         }
         item(key = "section_agent_title") {
-            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary, stringResource(R.string.token_usage_title), stringResource(R.string.token_usage_settings_summary), "token 用量 统计", stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6), "思考 thinking effort", defaultEffortTitle, defaultEffortUnsupported, stringResource(R.string.settings_llm_providers), roundBudgetTitle, roundBudgetSummary, "rounds", "budget", "轮数", "预算")) {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary, stringResource(R.string.token_usage_title), stringResource(R.string.token_usage_settings_summary), "token 用量 统计", stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6), "思考 thinking effort", defaultEffortTitle, defaultEffortUnsupported, stringResource(R.string.settings_llm_providers))) {
             SmallTitle(stringResource(R.string.settings_llm_providers))
                     }
         }
         item(key = "section_agent") {
-            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary, stringResource(R.string.token_usage_title), stringResource(R.string.token_usage_settings_summary), "token 用量 统计", stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6), "思考 thinking effort", defaultEffortTitle, defaultEffortUnsupported, stringResource(R.string.settings_llm_providers), roundBudgetTitle, roundBudgetSummary, "rounds", "budget", "轮数", "预算")) {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary, stringResource(R.string.token_usage_title), stringResource(R.string.token_usage_settings_summary), "token 用量 统计", stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6), "思考 thinking effort", defaultEffortTitle, defaultEffortUnsupported, stringResource(R.string.settings_llm_providers))) {
             SettingsGroupCard {
                 if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary)) {
     ArrowPreference(
@@ -644,13 +618,6 @@ private fun SettingsPageContent(
                             enabled = false,
                         )
                     }
-                }
-                if (settingsRowMatches(settingsSearchQuery, roundBudgetTitle, roundBudgetSummary, "rounds", "budget", "轮数", "预算")) {
-                    BasicComponent(
-                        title = roundBudgetTitle,
-                        summary = roundBudgetSummary,
-                        modifier = Modifier.clickable { showRoundBudgetDialog = true },
-                    )
                 }
             }
                     }

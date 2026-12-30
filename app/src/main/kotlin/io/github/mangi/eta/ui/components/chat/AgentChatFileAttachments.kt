@@ -214,8 +214,6 @@ internal fun AgentAttachmentPickerButton(
     inputContainerTopPx: Float,
     toolProfile: AgentToolProfile = AgentToolProfile.fromWireValue(Prefs.toolProfile()),
     onToolProfileSelected: (AgentToolProfile) -> Unit = {},
-    orchestratorEnabled: Boolean = Prefs.orchestratorEnabled(),
-    onOrchestratorEnabledChange: (Boolean) -> Unit = {},
     onAttachImage: (String) -> Unit,
     onAttachFiles: (List<String>) -> Unit,
     onAttachFolder: (String) -> Unit,
@@ -355,13 +353,6 @@ internal fun AgentAttachmentPickerButton(
                     selected = toolProfile,
                     onSelect = { profile ->
                         onToolProfileSelected(profile)
-                    },
-                )
-                OrchestratorToggleRow(
-                    checked = orchestratorEnabled,
-                    enabled = toolProfile != AgentToolProfile.PURE_CHAT,
-                    onToggle = { next ->
-                        onOrchestratorEnabledChange(next)
                     },
                 )
                 options.forEachIndexed { index, option ->
@@ -747,74 +738,3 @@ private fun ToolProfileSegmentedSection(
     }
 }
 
-@Composable
-private fun OrchestratorToggleRow(
-    checked: Boolean,
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-) {
-    val active = checked && enabled
-    val primary = MiuixTheme.colorScheme.primary
-    val onSurface = MiuixTheme.colorScheme.onSurface
-    val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val trackBg = MiuixTheme.colorScheme.surfaceContainerHigh
-    val rowShape = RoundedCornerShape(12.dp)
-    val contentAlpha = if (enabled) 1f else 0.45f
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp)
-            .clip(rowShape)
-            .background(
-                color = if (active) primary.copy(alpha = 0.08f) else trackBg.copy(alpha = 0.65f),
-                shape = rowShape,
-            )
-            .border(
-                width = 0.5.dp,
-                color = if (active) primary.copy(alpha = 0.28f) else MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
-                shape = rowShape,
-            )
-            .clickable(enabled = enabled, role = Role.Switch) { onToggle(!checked) }
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.orchestrator_mode_label),
-                style = MiuixTheme.textStyles.footnote1.copy(
-                    fontSize = 13.sp,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                ),
-                color = (if (active) primary else onSurface).copy(alpha = contentAlpha),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(
-                    if (enabled) R.string.orchestrator_mode_desc else R.string.orchestrator_mode_disabled_pure_chat,
-                ),
-                style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.sp),
-                color = secondary.copy(alpha = if (enabled) 0.85f else 0.55f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(width = 34.dp, height = 20.dp)
-                .clip(CircleShape)
-                .background((if (active) primary else secondary).copy(alpha = if (enabled) 1f else 0.5f), CircleShape)
-                .padding(2.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(if (active) Alignment.CenterEnd else Alignment.CenterStart)
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(MiuixTheme.colorScheme.surfaceContainer, CircleShape)
-                    .border(0.5.dp, MiuixTheme.colorScheme.outline.copy(alpha = 0.35f), CircleShape),
-            )
-        }
-    }
-}

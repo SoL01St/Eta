@@ -2786,7 +2786,6 @@ internal class AgentAppState(
                     agentBooleanForUi(Prefs.Keys.AGENT_DEVICE_SENSITIVE_ACTION_TOOLS),
                 subagentTools = agentBooleanForUi(Prefs.Keys.AGENT_SUBAGENT_ENABLED),
                 toolProfile = Prefs.toolProfile(),
-                orchestratorEnabled = Prefs.orchestratorEnabled(),
                 thinkingEnabled = runReasoningEffort.enablesReasoning,
                 reasoningEffort = runReasoningEffort,
             )

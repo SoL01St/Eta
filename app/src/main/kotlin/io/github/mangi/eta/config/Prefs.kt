@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.SystemClock
 import io.github.libxposed.service.XposedService
-import io.github.mangi.eta.agent.model.AgentRoundBudget
 import io.github.mangi.eta.agent.context.PersonalSearchTools
 import io.github.mangi.eta.agent.model.catalog.AgentFileToolCatalog
 import io.github.mangi.eta.agent.model.catalog.AgentPhoneToolCatalog
@@ -48,7 +47,6 @@ internal object Prefs {
         const val AGENT_DEVICE_SENSITIVE_ACTION_TOOLS = "agent_device_sensitive_action_tools"
         const val AGENT_THINKING_ENABLED = "agent_thinking_enabled"
         const val AGENT_DEFAULT_REASONING_EFFORT = "agent_default_reasoning_effort"
-        const val AGENT_ROUND_BUDGET_JSON = "agent_round_budget_json"
         const val AGENT_AUTO_COMPACTION_ENABLED = "agent_auto_compaction_enabled"
         const val AGENT_SUBAGENT_ENABLED = "agent_subagent_enabled"
         const val AGENT_VIRTUAL_DISPLAY_ENABLED = "agent_virtual_display_enabled"
@@ -59,7 +57,6 @@ internal object Prefs {
         const val AGENT_MIND_EXCLUDED_PACKAGES_JSON = "agent_mind_excluded_packages_json"
         const val AGENT_RUNTIME_CONFIG_JSON = "agent_runtime_config_json"
         const val AGENT_DISABLED_TOOLS_JSON = "agent_disabled_tools_json"
-        const val AGENT_ORCHESTRATOR_ENABLED = "agent_orchestrator_enabled"
         const val AGENT_TOOL_PROFILE = "agent_tool_profile"
         const val PROMPT_PURGE_ENABLED = "prompt_purge_enabled"
 
@@ -78,7 +75,6 @@ internal object Prefs {
             AGENT_SUBAGENT_ENABLED to true,
             AGENT_VIRTUAL_DISPLAY_ENABLED to true,
             AGENT_KEEP_SCREEN_ON_ENABLED to true,
-            AGENT_ORCHESTRATOR_ENABLED to false,
             AGENT_THINKING_ENABLED to true,
             PROMPT_PURGE_ENABLED to false,
             AGENT_MIND_ENABLED to true,
@@ -97,7 +93,6 @@ internal object Prefs {
             AGENT_SUBAGENT_ENABLED,
             AGENT_VIRTUAL_DISPLAY_ENABLED,
             AGENT_KEEP_SCREEN_ON_ENABLED,
-            AGENT_ORCHESTRATOR_ENABLED,
             AGENT_THINKING_ENABLED,
             PROMPT_PURGE_ENABLED,
             AGENT_MIND_ENABLED,
@@ -209,15 +204,6 @@ internal object Prefs {
         return remote?.getString(key, "") ?: ""
     }
 
-    /** 双阶段编排开关：当前会话/全局本地配置，不写入远程 Hook 配置。 */
-    fun orchestratorEnabled(): Boolean = isEnabled(Keys.AGENT_ORCHESTRATOR_ENABLED)
-
-    fun setOrchestratorEnabled(enabled: Boolean) {
-        runCatching {
-            localAgent?.edit()?.putBoolean(Keys.AGENT_ORCHESTRATOR_ENABLED, enabled)?.apply()
-        }
-    }
-
     /** 工作模式档位（all / focus_dev / pure_chat）。 */
     fun toolProfile(): String =
         localAgent?.getString(Keys.AGENT_TOOL_PROFILE, null)
@@ -245,29 +231,6 @@ internal object Prefs {
             preferences?.getString(Keys.AGENT_DEFAULT_REASONING_EFFORT, null)
         }.getOrNull()
         return ReasoningEffort.fromWireValue(raw) ?: ReasoningEffort.DEFAULT
-    }
-
-    fun roundBudget(
-        preferences: SharedPreferences? = localAgent ?: remote,
-    ): AgentRoundBudget = AgentRoundBudget.fromJson(
-        runCatching { preferences?.getString(Keys.AGENT_ROUND_BUDGET_JSON, "") }
-            .getOrNull()
-            .orEmpty(),
-    )
-
-    fun setRoundBudget(
-        budget: AgentRoundBudget,
-        service: XposedService? = null,
-    ): Boolean {
-        val local = localAgent ?: return false
-        val encoded = budget.sanitized().toJson()
-        val committed = runCatching {
-            local.edit().putString(Keys.AGENT_ROUND_BUDGET_JSON, encoded).commit()
-        }.getOrDefault(false)
-        if (committed && service != null) {
-            reconcileAgentPreferences(service)
-        }
-        return committed
     }
 
     fun powerAssistantTarget(): PowerAssistantTarget =

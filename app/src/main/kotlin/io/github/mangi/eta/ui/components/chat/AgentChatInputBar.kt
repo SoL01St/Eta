@@ -192,7 +192,6 @@ internal fun AgentChatInputBar(
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     var currentToolProfile by remember { mutableStateOf(AgentToolProfile.fromWireValue(Prefs.toolProfile())) }
-    var currentOrchestratorEnabled by remember { mutableStateOf(Prefs.orchestratorEnabled()) }
     val hapticFeedback = LocalHapticFeedback.current
     val focusRequester = remember { FocusRequester() }
     val textFieldState = rememberTextFieldState(initialText = input)
@@ -553,15 +552,6 @@ internal fun AgentChatInputBar(
                                 onToolProfileSelected = { profile ->
                                     Prefs.setToolProfile(profile.wireValue)
                                     currentToolProfile = profile
-                                    if (profile == AgentToolProfile.PURE_CHAT) {
-                                        Prefs.setOrchestratorEnabled(false)
-                                        currentOrchestratorEnabled = false
-                                    }
-                                },
-                                orchestratorEnabled = currentOrchestratorEnabled,
-                                onOrchestratorEnabledChange = { enabled ->
-                                    Prefs.setOrchestratorEnabled(enabled)
-                                    currentOrchestratorEnabled = enabled
                                 },
                                 onAttachImage = onAttachImage,
                                 onAttachFiles = onAttachFiles,

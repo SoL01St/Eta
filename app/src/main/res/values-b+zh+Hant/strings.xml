@@ -1674,9 +1674,6 @@
   <string name="question_options_failed">方案卡產生失敗，可直接文字回覆你的選擇。</string>
   <string name="question_options_waiting">等待你在下方選擇方案…</string>
   <string name="tool_profile_section_title">工作模式</string>
-  <string name="orchestrator_mode_label">雙階段編排</string>
-  <string name="orchestrator_mode_desc">先唯讀規劃，再交接執行</string>
-  <string name="orchestrator_mode_disabled_pure_chat">純對話下自動跳過</string>
   <string name="tool_profile_all_short">全能</string>
   <string name="tool_profile_focus_dev_short">開發</string>
   <string name="tool_profile_pure_chat_short">純聊</string>
@@ -1768,21 +1765,6 @@
   <string name="prompt_purge_manage">提示詞淨化設定</string>
   <string name="prompt_purge_manage_summary">開啟後套用內建提示詞注入與 56 項清洗規則；關閉時全部不生效。</string>
 
-  <string name="round_budget_title">執行輪數預算</string>
-  <string name="round_budget_dialog_summary">調整工具呼叫與編排派發上限，軟提醒按約 65% 自動推導</string>
-  <string name="round_budget_preset_light">輕量（省流）</string>
-  <string name="round_budget_preset_standard">標準（預設）</string>
-  <string name="round_budget_preset_heavy">重度工程</string>
-  <string name="round_budget_preset_custom">自訂</string>
-  <string name="round_budget_summary_format">%1$s · 普通 %2$d 輪 / 編排 %3$d 輪×%4$d 次</string>
-  <string name="round_budget_preset_detail_format">普通 %1$d 輪 · 編排執行 %2$d 輪 × %3$d 次</string>
-  <string name="round_budget_custom_subtitle">手動指定各項輪數與派發上限</string>
-  <string name="round_budget_field_normal">普通對話 / 子代理單輪上限（%1$d–%2$d 輪）</string>
-  <string name="round_budget_field_executor">雙階段編排 · 執行層單次上限（%1$d–%2$d 輪）</string>
-  <string name="round_budget_field_cycles">雙階段編排 · 單輪最多派發次數（%1$d–%2$d 次）</string>
-  <string name="round_budget_soft_remind_hint">約第 %1$d 輪自動觸發收尾提醒</string>
-  <string name="round_budget_error_range">請輸入 %1$d–%2$d 之間的整數</string>
-  <string name="round_budget_safety_note">無論設定多高，連續 3 輪失敗、連續 2 輪逾時或重複相同失敗 2 次仍會強制暫停，避免死循環消耗額度。</string>
   <string name="tool_image_search">搜尋圖片</string>
   <string name="tool_image_search_description">搜尋公開網頁圖片、桌布與插畫，回傳可用直連網址、防盜鏈 Referer 與縮圖備援。</string>
   <string name="allin_gateway_sidebar_title">AllIn網關</string>

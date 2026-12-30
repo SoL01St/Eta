@@ -8,10 +8,10 @@ import java.util.UUID
 import org.json.JSONObject
 
 /**
- * 单次 Agent run 的循环守卫。
+ * 单次 Agent run 的死循环守卫（不限制总轮次）。
  *
  * - 软提醒：仅在近端 tool_result 尾部追加极短提示，避免修改系统前缀击穿 KV Cache；
- * - 硬熔断：连续失败、连续超时、重复相同失败调用或超过轮次上限时优雅暂停，
+ * - 硬熔断：连续失败、连续超时或重复相同失败调用时优雅暂停，
  *   构造标准 [UserQuestionPromptSpec] 供用户单手拍板下一步。
  */
 internal class AgentLoopGuard(
@@ -19,8 +19,6 @@ internal class AgentLoopGuard(
     private val promptIdFactory: () -> String = { "guard-${UUID.randomUUID()}" },
 ) {
     data class Config(
-        val softReminderRound: Int = 8,
-        val hardStopRound: Int = 18,
         val softConsecutiveFailures: Int = 2,
         val hardConsecutiveFailures: Int = 3,
         val hardConsecutiveTimeouts: Int = 2,
@@ -53,8 +51,6 @@ internal class AgentLoopGuard(
 
     private var consecutiveFailedRounds = 0
     private var consecutiveTimeoutRounds = 0
-    private var nonWorkRounds = 0
-    private var softRoundReminded = false
     private var softFailureRemindedForStreak = false
     private val repeatedFailureCounts = mutableMapOf<String, Int>()
 
@@ -63,12 +59,6 @@ internal class AgentLoopGuard(
         observations: List<ToolObservation>,
     ): GuardDecision {
         if (observations.isEmpty()) return GuardDecision.Continue
-        // 纯进度同步调用（如 update_task_list）不消耗有效工作轮次，也不干扰失败/超时计数。
-        if (observations.all { it.toolName in NON_WORK_TOOLS }) {
-            nonWorkRounds += 1
-            return GuardDecision.Continue
-        }
-        val effectiveRound = (round - nonWorkRounds).coerceAtLeast(1)
 
         val anySucceeded = observations.any { it.ok }
         val allFailed = observations.all { !it.ok }
@@ -130,16 +120,7 @@ internal class AgentLoopGuard(
                 lastFailure = repeated,
             )
         }
-        if (effectiveRound >= config.hardStopRound) {
-            return hardStop(
-                reasonCode = REASON_MAX_ROUNDS,
-                round = effectiveRound,
-                headline = "已连续执行 $effectiveRound 轮工具调用，达到单轮安全上限",
-                lastFailure = lastFailure,
-            )
-        }
-
-        // 软刹车：同一连续失败阶段或指定轮次仅提醒一次。
+        // 软刹车：同一连续失败阶段仅提醒一次。
         if (consecutiveFailedRounds == config.softConsecutiveFailures && !softFailureRemindedForStreak) {
             softFailureRemindedForStreak = true
             return GuardDecision.SoftRemind(
@@ -147,14 +128,6 @@ internal class AgentLoopGuard(
                 reminderText = "\n\n[Runtime 提醒] 工具已连续失败 $consecutiveFailedRounds 轮。请先停下来反思根因，换用不同方法或调用 ask_user_question 向用户确认路径/前提，不要重复失败操作。",
             )
         }
-        if (effectiveRound == config.softReminderRound && !softRoundReminded) {
-            softRoundReminded = true
-            return GuardDecision.SoftRemind(
-                reasonCode = REASON_SOFT_MAX_ROUNDS,
-                reminderText = "\n\n[Runtime 提醒] 本次任务已连续执行 $effectiveRound 轮工具调用。请评估是否已有足够信息可以收敛作答，或先用 1 句人话同步进展。",
-            )
-        }
-
         return GuardDecision.Continue
     }
 
@@ -183,7 +156,7 @@ internal class AgentLoopGuard(
                     multiSelect = false,
                     options = listOf(
                         UserQuestionOption(
-                            label = "继续执行（新一轮最多 ${config.hardStopRound} 轮）",
+                            label = "继续执行",
                             description = "沿用当前进度与上下文继续排查处理",
                             recommended = true,
                         ),
@@ -210,11 +183,8 @@ internal class AgentLoopGuard(
         const val REASON_CONSECUTIVE_TIMEOUTS = "CONSECUTIVE_TIMEOUTS"
         const val REASON_CONSECUTIVE_FAILURES = "CONSECUTIVE_FAILURES"
         const val REASON_REPEATED_FAILURE = "REPEATED_FAILURE"
-        const val REASON_MAX_ROUNDS = "MAX_ROUNDS"
         const val REASON_SOFT_CONSECUTIVE_FAILURES = "SOFT_CONSECUTIVE_FAILURES"
-        const val REASON_SOFT_MAX_ROUNDS = "SOFT_MAX_ROUNDS"
 
-        private val NON_WORK_TOOLS = setOf("update_task_list")
         private val WHITESPACE_REGEX = Regex("\\s+")
         private const val MAX_SIGNATURE_CHARS = 256
         private const val MAX_ERROR_SUMMARY_CHARS = 120

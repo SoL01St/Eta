@@ -136,7 +136,6 @@ internal object AgentModelClient {
         onForkHistoryProviderReady: ((() -> List<ConversationMessage>) -> Unit)? = null,
         onContextSnapshot: (AgentContextSnapshot) -> Unit = {},
         onTranscript: (List<ConversationMessage>) -> Unit = {},
-        loopGuardConfig: AgentLoopGuard.Config? = null,
         emitLoopGuardHardStopToUser: Boolean = true,
         externalSteeringPending: (() -> Boolean)? = null,
         earlyStopToolName: String? = null,
@@ -304,10 +303,10 @@ internal object AgentModelClient {
             maxRounds = maxRounds,
             repeatToolBreakerEnabled = repeatToolBreakerEnabled,
             subagentsDigestProvider = subagentsDigestProvider,
-            loopGuard = when {
-                rewriteReply || activeProfile == AgentToolProfile.PURE_CHAT -> null
-                loopGuardConfig != null -> AgentLoopGuard(loopGuardConfig)
-                else -> AgentLoopGuard()
+            loopGuard = if (rewriteReply || activeProfile == AgentToolProfile.PURE_CHAT) {
+                null
+            } else {
+                AgentLoopGuard()
             },
             emitLoopGuardHardStopToUser = emitLoopGuardHardStopToUser,
             externalSteeringPending = externalSteeringPending,
@@ -445,7 +444,6 @@ internal object AgentModelClient {
         val autoCompactionEnabled: Boolean = Prefs.Keys.BOOLEAN_DEFAULTS.getValue(Prefs.Keys.AGENT_AUTO_COMPACTION_ENABLED),
         val subagentTools: Boolean = Prefs.Keys.BOOLEAN_DEFAULTS.getValue(Prefs.Keys.AGENT_SUBAGENT_ENABLED),
         val toolProfile: String = Prefs.toolProfile(),
-        val orchestratorEnabled: Boolean = Prefs.isEnabled(Prefs.Keys.AGENT_ORCHESTRATOR_ENABLED),
         val authMode: String = ProviderAuthModes.API_KEY,
     ) {
         val usesHostedWebSearch: Boolean
