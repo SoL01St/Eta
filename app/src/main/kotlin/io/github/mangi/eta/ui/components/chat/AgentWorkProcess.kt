@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.overlay.toolDisplayName
 import io.github.mangi.eta.agent.terminal.files.FileActivityPayload
+import io.github.mangi.eta.agent.tasklist.AgentTaskListToolCatalog
+import io.github.mangi.eta.agent.tasklist.TaskListSnapshot
 import io.github.mangi.eta.ui.markdown.StreamingMarkdownState
 import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import io.github.mangi.eta.ui.model.SystemNoticeCode
@@ -274,16 +276,36 @@ private fun AgentWorkStepNode(
         }
 
         is AgentWorkStep.Single -> when (val message = step.message) {
-            is ToolActivityMessageUi -> WorkTimelineNode(
-                icon = iconForTool(message.toolName),
-                tone = message.status.nodeTone(),
-                isLast = isLast,
-            ) {
-                ToolActivityRow(
-                    message = message,
-                    onOpenBrowser = onOpenBrowser,
-                    showBrowserShortcut = message.id == currentBrowserMessageId,
-                )
+            is ToolActivityMessageUi -> {
+                val taskListSnapshot = if (message.toolName == AgentTaskListToolCatalog.TOOL_NAME) {
+                    remember(message.command) { TaskListSnapshot.decode(message.command) }
+                } else {
+                    null
+                }
+                if (taskListSnapshot != null) {
+                    WorkTimelineNode(
+                        icon = MiuixIcons.Symbol.MultiSelect,
+                        tone = if (message.status == ToolActivityStatusUi.Running) WorkNodeTone.Running else WorkNodeTone.Done,
+                        isLast = isLast,
+                    ) {
+                        ArchivedTaskListWorkRow(
+                            snapshot = taskListSnapshot,
+                            running = message.status == ToolActivityStatusUi.Running,
+                        )
+                    }
+                } else {
+                    WorkTimelineNode(
+                        icon = iconForTool(message.toolName),
+                        tone = message.status.nodeTone(),
+                        isLast = isLast,
+                    ) {
+                        ToolActivityRow(
+                            message = message,
+                            onOpenBrowser = onOpenBrowser,
+                            showBrowserShortcut = message.id == currentBrowserMessageId,
+                        )
+                    }
+                }
             }
 
             is ThinkingMessageUi -> WorkTimelineNode(

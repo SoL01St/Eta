@@ -2012,4 +2012,10 @@
   <string name="magpie_err_background_start_not_allowed">Cannot auto-start local Magpie gateway from the background. Return to Eta and try again.</string>
   <string name="magpie_err_max_tasks_reached">Background daemon task limit reached. Stop an unused background task before starting local Magpie.</string>
   <string name="magpie_err_auto_start_failed">Failed to auto-start local Magpie gateway. Check its status and logs in Linux environment → Magpie.</string>
+  <string name="task_list_progress_running">%1$d/%2$d · Working: %3$s</string>
+  <string name="task_list_progress_completed">%1$d/%2$d · Completed</string>
+  <string name="task_list_progress_paused">%1$d/%2$d · %3$s</string>
+  <string name="task_list_expand">Expand task list</string>
+  <string name="task_list_collapse">Collapse task list</string>
+  <string name="task_list_archived_summary">Task list · %1$d/%2$d</string>
 </resources>

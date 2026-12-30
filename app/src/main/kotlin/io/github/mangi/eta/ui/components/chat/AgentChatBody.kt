@@ -13,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
@@ -79,6 +80,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -96,6 +98,8 @@ import io.github.mangi.eta.ui.components.browser.ChatBrowserDockStage
 import io.github.mangi.eta.ui.layout.DockedConversationPaneMinWidth
 import io.github.mangi.eta.ui.layout.rememberWindowWidthDp
 import io.github.mangi.eta.agent.imagegen.ImageGenToolCatalog
+import io.github.mangi.eta.agent.tasklist.AgentTaskListToolCatalog
+import io.github.mangi.eta.agent.tasklist.TaskListSnapshot
 import io.github.mangi.eta.agent.question.AgentUserQuestionToolCatalog
 import io.github.mangi.eta.agent.media.ToolImageActivityPayload
 import io.github.mangi.eta.data.model.ReasoningEffort
@@ -560,6 +564,7 @@ private fun AgentChatScaffold(
         fixedBottomPadding = 10.dp,
     )
     var inputBarHeightPx by remember { mutableIntStateOf(0) }
+    val activeTaskSnapshot = if (!isStreaming) null else extractCurrentTurnTaskListSnapshot(visibleMessages)
 
     ComposerOverflowDockLayout(
         imeAvoidanceEnabled = !isDrawerOpen,
@@ -624,6 +629,7 @@ private fun AgentChatScaffold(
                         suppressedByCompanionPane = suppressedByCompanionPane,
                         onOpenBrowser = onOpenBrowser,
                         placeholderOverride = inputPlaceholderOverride,
+                        activeTaskSnapshot = activeTaskSnapshot,
                     )
                 },
             ) { innerPadding ->
@@ -1576,6 +1582,7 @@ internal fun AgentChatBottomBar(
     suppressedByCompanionPane: Boolean = false,
     onOpenBrowser: () -> Unit = {},
     placeholderOverride: String? = null,
+    activeTaskSnapshot: TaskListSnapshot? = null,
 ) {
     val surface = MiuixTheme.colorScheme.surface
     // 横向安全区统一由内层 horizontalCutoutPadding 按当前窗格归属侧消费，底部 Insets 仅取底边以避免三键横屏重复留白。
@@ -1583,6 +1590,15 @@ internal fun AgentChatBottomBar(
         baseInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom),
         fixedBottomPadding = 10.dp,
     )
+    // 输入栏高度 + 任务进度条高度：供外层 ComposerOverflowDockLayout 定位浮层、也给聊天列表留白。
+    var inputBarHeightPx by remember { mutableIntStateOf(0) }
+    var taskListHeightPx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(inputBarHeightPx, taskListHeightPx) {
+        onInputBarHeightChanged?.invoke(inputBarHeightPx + taskListHeightPx)
+    }
+    LaunchedEffect(activeTaskSnapshot == null) {
+        if (activeTaskSnapshot == null) taskListHeightPx = 0
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1643,6 +1659,33 @@ internal fun AgentChatBottomBar(
                         .windowInsetsPadding(bottomBarInsets)
                         .padding(top = 12.dp, start = 14.dp, end = 14.dp, bottom = 10.dp),
                 ) {
+                    AnimatedVisibility(
+                        visible = activeTaskSnapshot != null,
+                        enter = fadeIn(tween(180)) + expandVertically(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                            expandFrom = Alignment.Bottom,
+                        ),
+                        exit = fadeOut(tween(120)) + shrinkVertically(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                            shrinkTowards = Alignment.Bottom,
+                        ),
+                    ) {
+                        activeTaskSnapshot?.let { snapshot ->
+                            LiveTaskProgressBar(
+                                snapshot = snapshot,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onSizeChanged { taskListHeightPx = it.height }
+                                    .padding(bottom = 8.dp),
+                            )
+                        }
+                    }
                     AgentChatInputBar(
                         conversationKey = conversationKey,
                         input = input,
@@ -1679,7 +1722,7 @@ internal fun AgentChatBottomBar(
                         onCancelMessageEdit = onCancelMessageEdit,
                         composerState = composerState,
                         composerCallbacks = composerCallbacks,
-                        onInputBarHeightChanged = onInputBarHeightChanged,
+                        onInputBarHeightChanged = { height -> inputBarHeightPx = height },
                         glassBackdrop = glassBackdrop,
                         placeholderOverride = placeholderOverride,
                         modifier = Modifier.fillMaxWidth(),
@@ -1688,6 +1731,22 @@ internal fun AgentChatBottomBar(
             }
         }
     }
+}
+
+/**
+ * 当前轮（最后一条用户消息之后）最新一份任务清单快照，仅用于流式期间的底部进度条。
+ * 一轮结束后自动收起，历史归档由「工作过程」时间线里的任务清单行负责。
+ */
+private fun extractCurrentTurnTaskListSnapshot(
+    messages: List<AgentChatMessageUi>,
+): TaskListSnapshot? {
+    val lastUserIndex = messages.indexOfLast { it is UserMessageUi }
+    for (i in messages.lastIndex downTo (lastUserIndex + 1).coerceAtLeast(0)) {
+        val tool = messages[i] as? ToolActivityMessageUi ?: continue
+        if (tool.toolName != AgentTaskListToolCatalog.TOOL_NAME) continue
+        TaskListSnapshot.decode(tool.command)?.let { return it }
+    }
+    return null
 }
 
 private const val BOTTOM_FOLLOW_RESPONSE_SECONDS = 0.085f

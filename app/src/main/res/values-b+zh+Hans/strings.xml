@@ -1988,4 +1988,10 @@
   <string name="magpie_err_background_start_not_allowed">当前处于后台，系统限制无法自动启动本机 Magpie 网关，请返回 Eta 后重试。</string>
   <string name="magpie_err_max_tasks_reached">后台守护任务数量已达上限，无法自动启动本机 Magpie 网关，请先停止部分后台任务。</string>
   <string name="magpie_err_auto_start_failed">自动启动本机 Magpie 网关失败，请在 Linux 工具环境 → Magpie 中查看状态与日志。</string>
+  <string name="task_list_progress_running">%1$d/%2$d · 正在：%3$s</string>
+  <string name="task_list_progress_completed">%1$d/%2$d · 已完成</string>
+  <string name="task_list_progress_paused">%1$d/%2$d · %3$s</string>
+  <string name="task_list_expand">展开任务清单</string>
+  <string name="task_list_collapse">收起任务清单</string>
+  <string name="task_list_archived_summary">任务清单 · %1$d/%2$d</string>
 </resources>
