@@ -4,9 +4,14 @@ plugins {
 }
 
 val allinSourceDir = layout.projectDirectory.dir("../third_party/All-in/app/src/main")
-val allinVersionName = Regex("versionName\\s+['\"]([^'\"]+)['\"]")
+val allinUpstreamVersion = Regex("versionName\\s+['\"]([^'\"]+)['\"]")
     .find(layout.projectDirectory.file("../third_party/All-in/app/build.gradle").asFile.readText())
     ?.groupValues?.get(1) ?: "unknown"
+// 上游 app/build.gradle 的 versionName 长期不随 tag 更新（v1.3.22-test 仍是 1.3.4-test-hotfix）。
+// 面板显示的版本号优先读 embedded-version.txt（由 scripts/sync-allin.sh 按上游 tag 写入）。
+val allinVersionName = layout.projectDirectory.file("embedded-version.txt").asFile
+    .takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+    ?: allinUpstreamVersion
 
 // 上游 res 中 ic_launcher_foreground 只放在 drawable-xxxhdpi，library 的 verifyReleaseResources
 // 会校验失败；这里在构建前同步一份到 build 目录并补齐 drawable/ 兜底，保证上游 res 原样不动。

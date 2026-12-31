@@ -1,110 +1,85 @@
 #!/usr/bin/env bash
-# 同步上游 All-in 子模块并应用最小内置适配补丁。
+# 同步上游 All-in 子模块，并把 EtaX 内嵌适配提交重放到目标版本之上。
 # 用法：
 #   scripts/sync-allin.sh                 # 更新到上游最新 release tag（无 release 则 origin/main）
 #   scripts/sync-allin.sh <tag-or-sha>    # 更新到指定 tag / commit
-#   scripts/sync-allin.sh --pin-current   # 不更新，仅对当前 checkout 重新打补丁
+#   scripts/sync-allin.sh --pin-current   # 不更新，仅校验当前 checkout 的适配点
+#
+# EtaX 的适配层是 submodule 本地分支 etax-embedded 上的提交：
+#   1) GatewayService 宿主心跳监控 + MainActivity 的 ETA 包名指向 io.github.mangi.etaX
+#   2) EtaHostHeartbeat（面板/登录页续心跳与网关自恢复）+ LoginActivity insets 适配
+# 同步用 rebase --onto 把它们重放到上游目标版本，取代旧版脆弱的文本补丁。
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SUBMODULE="$ROOT_DIR/third_party/All-in"
+BRANCH="etax-embedded"
+VERSION_FILE="$ROOT_DIR/allin/embedded-version.txt"
 
 if [ ! -d "$SUBMODULE/.git" ] && [ ! -f "$SUBMODULE/.git" ]; then
     git -C "$ROOT_DIR" submodule update --init --depth 1 third_party/All-in
 fi
 
+if ! git -C "$SUBMODULE" rev-parse --verify -q "$BRANCH" >/dev/null; then
+    echo "sync-allin: 缺少本地适配分支 $BRANCH（其上是 EtaX 内嵌适配提交）" >&2
+    exit 1
+fi
+git -C "$SUBMODULE" checkout -q "$BRANCH"
+
 TARGET="${1:-}"
-
-# 先还原本地补丁，避免切换 tag 时工作区冲突
-git -C "$SUBMODULE" checkout -- . 2>/dev/null || true
-
 if [ "$TARGET" != "--pin-current" ]; then
-    if [ -n "$TARGET" ]; then
-        git -C "$SUBMODULE" fetch --depth 1 origin "$TARGET"
-        git -C "$SUBMODULE" checkout -q FETCH_HEAD
-    else
-        LATEST_TAG="$(git -C "$SUBMODULE" ls-remote --tags --sort=-version:refname origin 'refs/tags/v*' \
-            | head -n 1 | sed 's#.*/##')"
-        if [ -n "$LATEST_TAG" ]; then
-            echo "==> 最新上游 tag: $LATEST_TAG"
-            git -C "$SUBMODULE" fetch --depth 1 origin "refs/tags/$LATEST_TAG:refs/tags/$LATEST_TAG"
-            git -C "$SUBMODULE" checkout -q "$LATEST_TAG"
+    if [ -z "$TARGET" ]; then
+        TARGET="$(git -C "$SUBMODULE" ls-remote --tags --sort=-version:refname origin 'refs/tags/v*' \
+            | head -n 1 | sed 's#.*refs/tags/##')"
+        if [ -n "$TARGET" ]; then
+            echo "==> 最新上游 tag: $TARGET"
+            git -C "$SUBMODULE" fetch origin "refs/tags/$TARGET:refs/tags/$TARGET"
+            TARGET="$(git -C "$SUBMODULE" rev-parse "$TARGET")"
         else
             echo "==> 未发现 tag，跟随 origin/main"
             git -C "$SUBMODULE" fetch --depth 1 origin main
-            git -C "$SUBMODULE" checkout -q FETCH_HEAD
+            TARGET="$(git -C "$SUBMODULE" rev-parse FETCH_HEAD)"
         fi
+    else
+        git -C "$SUBMODULE" fetch --depth 1 origin "$TARGET"
+        TARGET="$(git -C "$SUBMODULE" rev-parse FETCH_HEAD)"
+    fi
+    BASE="$(git -C "$SUBMODULE" merge-base "$BRANCH" "$TARGET")"
+    if [ "$BASE" != "$TARGET" ]; then
+        echo "==> 重放适配提交: ${BASE:0:8}..${BRANCH} -> ${TARGET:0:8}"
+        git -C "$SUBMODULE" -c user.name='EtaX' -c user.email='etax@localhost' \
+            rebase --onto "$TARGET" "$BASE" "$BRANCH"
+    else
+        echo "==> 已在目标版本上，无需重放"
     fi
 fi
 
-# 最小适配：All-in 面板中「去 ETA」的硬编码包名指向 EtaX（io.github.mangi.etaX）。
-python3 - "$SUBMODULE/app/src/main/java/com/gaeul/allin/MainActivity.java" <<'PY'
-import re
-import sys
+# 校验适配点：缺任何一个都说明上游结构变了，需要人工重做适配
+python3 - "$SUBMODULE" <<'PY'
 from pathlib import Path
+import sys
 
-path = Path(sys.argv[1])
-text = path.read_text(encoding="utf-8")
-patched, count = re.subn(r"io\.github\.mangi\.eta(?!X)", "io.github.mangi.etaX", text)
-if count == 0 and "io.github.mangi.etaX" not in text:
-    raise SystemExit("sync-allin: 未找到 ETA 包名引用，上游 MainActivity 结构可能已变更，请检查补丁")
-path.write_text(patched, encoding="utf-8")
-print(f"==> MainActivity ETA 包名适配补丁应用完成（替换 {count} 处）")
+root = Path(sys.argv[1]) / "app" / "src" / "main" / "java" / "com" / "gaeul" / "allin"
+checks = [
+    (root / "MainActivity.java", "io.github.mangi.etaX", "MainActivity ETA 包名"),
+    (root / "EtaHostHeartbeat.java", "class EtaHostHeartbeat", "EtaHostHeartbeat"),
+    (root / "GatewayService.java", "scheduleEtaHostMonitor", "GatewayService 宿主监控"),
+    (root / "LoginActivity.java", "applyLoginWindowInsets", "LoginActivity insets"),
+]
+for path, needle, label in checks:
+    if not path.is_file() or needle not in path.read_text(encoding="utf-8"):
+        raise SystemExit(f"sync-allin: 适配点丢失：{label}（{path.name}），需人工重做适配")
+print("==> EtaX 内嵌适配点校验通过")
 PY
 
-# Apply the EtaX host heartbeat monitor after moving the submodule to an upstream revision.
-python3 - "$SUBMODULE/app/src/main/java/com/gaeul/allin/GatewayService.java" <<'PYMON'
-from pathlib import Path
-import sys
-p = Path(sys.argv[1])
-t = p.read_text(encoding="utf-8")
-if "scheduleEtaHostMonitor()" not in t:
-    anchor = "    private volatile boolean networkAvailable = true;\n"
-    fields = anchor + "    private java.util.concurrent.ScheduledFuture<?> etaHostMonitor;\n    private static final long ETA_HOST_GRACE_MS = 20_000L;\n    private static final long ETA_HOST_HEARTBEAT_TIMEOUT_MS = 30_000L;\n"
-    if anchor not in t: raise SystemExit("sync-allin: GatewayService fields changed")
-    t = t.replace(anchor, fields, 1)
-    anchor = "        worker = executor;\n        registerNetworkCallback();\n"
-    if anchor not in t: raise SystemExit("sync-allin: GatewayService onCreate changed")
-    t = t.replace(anchor, "        worker = executor;\n        scheduleEtaHostMonitor();\n        registerNetworkCallback();\n", 1)
-    anchor = "    private boolean enqueue(final String reason) {\n"
-    methods = """    private void scheduleEtaHostMonitor() {
-        try {
-            android.content.SharedPreferences prefs = getSharedPreferences("magpie_prefs", MODE_PRIVATE);
-            if (!prefs.getBoolean("etax_embedded", false)) return;
-            java.util.concurrent.ScheduledExecutorService w = worker;
-            if (w == null) return;
-            etaHostMonitor = w.scheduleWithFixedDelay(new Runnable() {
-                @Override public void run() { checkEtaHostTask(); }
-            }, 2L, 2L, java.util.concurrent.TimeUnit.SECONDS);
-        } catch (Throwable ignored) { }
-    }
-
-    private void checkEtaHostTask() {
-        if (disposed || !isGatewayEnabled(this)) return;
-        try {
-            android.content.SharedPreferences prefs = getSharedPreferences("magpie_prefs", MODE_PRIVATE);
-            if (!prefs.getBoolean("etax_embedded", false)
-                    || System.currentTimeMillis() - createdAt < ETA_HOST_GRACE_MS) return;
-            long heartbeat = prefs.getLong("etax_host_heartbeat", 0L);
-            if (heartbeat > 0L && System.currentTimeMillis() - heartbeat <= ETA_HOST_HEARTBEAT_TIMEOUT_MS) return;
-            prefs.edit().putBoolean("etax_host_active", false).putBoolean("gateway_enabled", false).apply();
-            KeepAliveScheduler.cancel(this);
-            try { stopForeground(true); } catch (Throwable ignored) { }
-            stopSelf();
-        } catch (Throwable ignored) { }
-    }
-
-"""
-    if anchor not in t: raise SystemExit("sync-allin: GatewayService enqueue changed")
-    t = t.replace(anchor, methods + anchor, 1)
-    anchor = "        networkHandler.removeCallbacks(networkCheck);\n        if (backgroundKeepAlive != null) backgroundKeepAlive.close();\n"
-    if anchor not in t: raise SystemExit("sync-allin: GatewayService onDestroy changed")
-    t = t.replace(anchor, "        networkHandler.removeCallbacks(networkCheck);\n        if (etaHostMonitor != null) etaHostMonitor.cancel(false);\n        etaHostMonitor = null;\n        if (backgroundKeepAlive != null) backgroundKeepAlive.close();\n", 1)
-    p.write_text(t, encoding="utf-8")
-    print("==> EtaX heartbeat monitor patch applied")
-else:
-    print("==> EtaX heartbeat monitor patch already present")
-PYMON
+# 面板版本号：上游 app/build.gradle 的 versionName 不随 tag 更新，按最近的 tag 写入覆盖文件
+TAG="$(git -C "$SUBMODULE" describe --tags --abbrev=0 2>/dev/null || true)"
+if [ -n "$TAG" ]; then
+    printf '%s\n' "${TAG#v}" > "$VERSION_FILE"
+    echo "==> 写入 embedded-version.txt: ${TAG#v}"
+else
+    echo "sync-allin: 未能取到上游 tag，保留现有 $VERSION_FILE" >&2
+fi
 
 COMMIT="$(git -C "$SUBMODULE" rev-parse HEAD)"
 git -C "$ROOT_DIR" update-index --add --cacheinfo "160000,$COMMIT,third_party/All-in"
