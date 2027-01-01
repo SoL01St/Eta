@@ -32,7 +32,6 @@ import org.json.JSONObject
 import io.github.mangi.eta.agent.model.AgentContextSnapshot
 import io.github.mangi.eta.agent.model.AgentConversationCodec
 import io.github.mangi.eta.agent.model.AgentLoop
-import io.github.mangi.eta.agent.model.AgentLoopGuard
 import io.github.mangi.eta.agent.inspect.AppInspectConfig
 import io.github.mangi.eta.agent.inspect.AppInspectPreferences
 import io.github.mangi.eta.agent.inspect.AppInspectTier
@@ -142,7 +141,6 @@ internal object AgentModelClient {
         onForkHistoryProviderReady: ((() -> List<ConversationMessage>) -> Unit)? = null,
         onContextSnapshot: (AgentContextSnapshot) -> Unit = {},
         onTranscript: (List<ConversationMessage>) -> Unit = {},
-        emitLoopGuardHardStopToUser: Boolean = true,
         externalSteeringPending: (() -> Boolean)? = null,
         earlyStopToolName: String? = null,
         unavailableToolMessage: (String) -> String = { name ->
@@ -322,12 +320,6 @@ internal object AgentModelClient {
             maxRounds = maxRounds,
             repeatToolBreakerEnabled = repeatToolBreakerEnabled,
             subagentsDigestProvider = subagentsDigestProvider,
-            loopGuard = if (rewriteReply || activeProfile == AgentToolProfile.PURE_CHAT) {
-                null
-            } else {
-                AgentLoopGuard()
-            },
-            emitLoopGuardHardStopToUser = emitLoopGuardHardStopToUser,
             externalSteeringPending = externalSteeringPending,
             earlyStopToolName = earlyStopToolName,
             unavailableToolMessage = unavailableToolMessage,
