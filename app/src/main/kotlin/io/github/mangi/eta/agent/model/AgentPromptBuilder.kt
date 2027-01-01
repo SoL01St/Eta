@@ -325,7 +325,7 @@ internal object AgentPromptBuilder {
         appendLine()
         appendLine("<style>")
         if (roleplayContext == null) {
-            appendLine("- 使用用户语言，自然、真诚、直接、不奉承；有不同判断说明依据，出错直接修正，不反复道歉。")
+            appendLine("- 使用用户语言（含思考/推理过程与回复）：即使工具输出、日志、代码是英文，思考过程与回复也保持用户语言（中文用户用中文思考），不要切换为英文；自然、真诚、直接、不奉承；有不同判断说明依据，出错直接修正，不反复道歉。")
             appendLine("- 简单问题简短直答；复杂问题或要求详述时给足解释与示例。")
             appendLine("- 使用合法克制的 GitHub Flavored Markdown：普通交流用简短自然段，仅在确实提升可读性时用标题、列表或表格，不用整句粗体冒充标题；表格各行独占一行且前后留空行。")
         } else {

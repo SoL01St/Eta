@@ -481,10 +481,15 @@ internal class AgentLoop(
                 outcomes.forEachIndexed { idx, outcome ->
                     collectLocalWebSources(outcome)
                     val toolResultMsg = AgentMessage.toolResult(outcome.call, outcome.result, messageId = outcome.messageId)
-                    val isLastForSoftRemind = guardDecision is AgentLoopGuard.GuardDecision.SoftRemind &&
-                        idx == outcomes.lastIndex
-                    if (isLastForSoftRemind) {
-                        val reminder = guardDecision.reminderText
+                    val softRemindText = (guardDecision as? AgentLoopGuard.GuardDecision.SoftRemind)
+                        ?.reminderText
+                        ?.takeIf { idx == outcomes.lastIndex }
+                    val languageRemind = idx == outcomes.lastIndex && shouldRemindLanguage(round + 1)
+                    if (softRemindText != null || languageRemind) {
+                        val reminder = buildString {
+                            if (softRemindText != null) append(softRemindText)
+                            if (languageRemind) append(LANGUAGE_REMINDER_TEXT)
+                        }
                         // 软提醒仅近端注入模型请求消息尾部以保 KV Cache，不写入持久 transcript。
                         messages.add(toolResultMsg.copy(content = toolResultMsg.content + reminder))
                         transcript.add(toolResultMsg)
@@ -1327,6 +1332,12 @@ internal class AgentLoop(
         private const val GUARD_ASSISTANT_BLOCK_INDEX = 99
         private const val REPEAT_BREAKER_WARN_AT = 3
         private const val REPEAT_BREAKER_FORCE_WRAP_UP = 6
+        private const val LANGUAGE_REMINDER_INTERVAL_ROUNDS = 6
+        private const val LANGUAGE_REMINDER_TEXT =
+            "\n\n（系统提醒：请继续使用用户的语言思考与回复——用户使用中文时，思考过程也保持中文，不要因为工具输出、日志或代码是英文而切换。）"
+
+        private fun shouldRemindLanguage(nextRound: Int): Boolean =
+            nextRound > 1 && (nextRound - 1) % LANGUAGE_REMINDER_INTERVAL_ROUNDS == 0
 
         private fun isToolResultOk(result: AgentModelClient.ToolResult): Boolean =
             runCatching { JSONObject(result.content).optBoolean("ok", true) }.getOrDefault(true)
