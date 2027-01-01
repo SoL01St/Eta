@@ -668,6 +668,7 @@ internal object AgentConversationStore {
                         decodeMs = usage?.decodeMs,
                         decodeTokens = usage?.decodeTokens,
                         sourcesJson = sources.toSourcesJsonString(),
+                        createdAt = createdAtMs,
                     )
                 }
             }
@@ -783,6 +784,7 @@ internal object AgentConversationStore {
                     decodeTokens = decodeTokens,
                 ).takeUnless { it.isEmpty },
                 sources = sourcesJson.toSourceList(),
+                createdAtMs = createdAt,
             )
 
             TYPE_SYSTEM_NOTICE -> SystemNoticeCode.fromWireValue(content)?.let { code ->

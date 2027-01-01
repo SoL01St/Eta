@@ -1128,6 +1128,7 @@ internal class AgentAppState(
                                     content = "",
                                     isStreaming = true,
                                     renderMarkdown = false,
+                                    createdAtMs = now,
                                 ),
                         ),
                     )
@@ -1221,6 +1222,7 @@ internal class AgentAppState(
                     content = "",
                     isStreaming = true,
                     renderMarkdown = false,
+                    createdAtMs = System.currentTimeMillis(),
                 ),
             )
         }

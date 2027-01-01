@@ -180,4 +180,6 @@ internal data class ConversationMessageEntity(
     @ColumnInfo(name = "image_count") val imageCount: Int = 0,
     @ColumnInfo(name = "tools_json") val toolsJson: String = "[]",
     @ColumnInfo(name = "sources_json", defaultValue = "'[]'") val sourcesJson: String = "[]",
+    /** 消息落库时间（毫秒）；0 表示旧数据无时间。目前仅助手回复在 UI 展示。 */
+    @ColumnInfo(name = "created_at", defaultValue = "0") val createdAt: Long = 0L,
 )

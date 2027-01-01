@@ -101,6 +101,8 @@ internal object AgentPendingResultRecovery {
                     renderMarkdown = true,
                     usage = preservedUsage,
                     sources = preservedSources,
+                    createdAtMs = existingAgent?.createdAtMs?.takeIf { it > 0L }
+                        ?: System.currentTimeMillis(),
                 )
                 result.ok -> SystemNoticeMessageUi(
                     id = resultId,

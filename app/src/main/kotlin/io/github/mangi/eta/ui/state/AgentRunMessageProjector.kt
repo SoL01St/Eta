@@ -504,6 +504,7 @@ internal class AgentRunMessageProjector(
             content = delta,
             isStreaming = true,
             renderMarkdown = false,
+            createdAtMs = System.currentTimeMillis(),
         )
     }
 

@@ -89,6 +89,8 @@ data class AgentMessageUi(
     val candidateCount: Int = 1,
     val selectedCandidate: Int = 0,
     val sources: List<MessageSourceUi> = emptyList(),
+    /** 消息时间（毫秒）；0 表示旧数据无时间，不显示。 */
+    val createdAtMs: Long = 0L,
 ) : AgentChatMessageUi
 
 enum class SystemNoticeCode(val wireValue: String) {

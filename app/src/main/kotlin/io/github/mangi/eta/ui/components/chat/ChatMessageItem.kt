@@ -1091,6 +1091,19 @@ private fun AgentMessageBlock(
                             modifier = Modifier.padding(start = 4.dp),
                         )
                     }
+                    if (!assistantOverlay && message.createdAtMs > 0L) {
+                        val timeText = remember(message.createdAtMs) {
+                            java.time.Instant.ofEpochMilli(message.createdAtMs)
+                                .atZone(java.time.ZoneId.systemDefault())
+                                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                        }
+                        Text(
+                            text = timeText,
+                            style = MiuixTheme.textStyles.body2.copy(fontSize = 12.sp),
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
                     if (message.characterEditable && message.candidateCount > 1) {
                         Spacer(Modifier.weight(1f))
                         CandidateSwitcher(
