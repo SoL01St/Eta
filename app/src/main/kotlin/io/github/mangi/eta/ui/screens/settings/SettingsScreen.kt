@@ -162,12 +162,14 @@ internal fun SettingsScreen(
     onNavigate: (AppRoute) -> Unit,
     onBack: () -> Unit,
     selectedRoute: AppRoute? = null,
+    onRunOnboarding: (() -> Unit)? = null,
 ) {
     SettingsPageContent(
         context = context,
         selectedRoute = selectedRoute,
         onNavigate = onNavigate,
         onBack = onBack,
+        onRunOnboarding = onRunOnboarding,
     )
 }
 
@@ -177,6 +179,7 @@ private fun SettingsPageContent(
     selectedRoute: AppRoute?,
     onNavigate: (AppRoute) -> Unit,
     onBack: () -> Unit,
+    onRunOnboarding: (() -> Unit)? = null,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val enhancementHistory = remember(context.applicationContext) { EnhancementSettingsHistory(context) }
@@ -1007,17 +1010,23 @@ private fun SettingsPageContent(
         }
 
         item(key = "section_about_title") {
-            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_about_version_title),  appVersionSummary, stringResource(R.string.ui_about_update_title), stringResource(R.string.ui_about_update_checking), stringResource(R.string.ui_about_feedback_title), stringResource(R.string.ui_about_github_star_title), stringResource(R.string.ui_about_github_star_hint), stringResource(R.string.ui_about_bed172))) {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_about_version_title),  appVersionSummary, stringResource(R.string.ui_about_update_title), stringResource(R.string.ui_about_update_checking), stringResource(R.string.ui_about_feedback_title), stringResource(R.string.ui_about_github_star_title), stringResource(R.string.ui_about_github_star_hint), stringResource(R.string.ui_about_bed172), stringResource(R.string.settings_run_onboarding_title))) {
             SmallTitle(stringResource(R.string.ui_about_bed172))
                     }
         }
         item(key = "section_about") {
-            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_about_version_title),  appVersionSummary, stringResource(R.string.ui_about_update_title), stringResource(R.string.ui_about_update_checking), stringResource(R.string.ui_about_feedback_title), stringResource(R.string.ui_about_github_star_title), stringResource(R.string.ui_about_github_star_hint), stringResource(R.string.ui_about_bed172))) {
+            if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_about_version_title),  appVersionSummary, stringResource(R.string.ui_about_update_title), stringResource(R.string.ui_about_update_checking), stringResource(R.string.ui_about_feedback_title), stringResource(R.string.ui_about_github_star_title), stringResource(R.string.ui_about_github_star_hint), stringResource(R.string.ui_about_bed172), stringResource(R.string.settings_run_onboarding_title))) {
             SettingsGroupCard {
                 if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_about_version_title),  appVersionSummary)) {
     BasicComponent(
                         title = stringResource(R.string.ui_about_version_title),
                         summary = appVersionSummary,
+                    )
+                }
+                if (onRunOnboarding != null && settingsRowMatches(settingsSearchQuery, stringResource(R.string.settings_run_onboarding_title))) {
+    ArrowPreference(
+                        title = stringResource(R.string.settings_run_onboarding_title),
+                        onClick = onRunOnboarding,
                     )
                 }
                 if (settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_about_update_title), stringResource(R.string.ui_about_update_checking))) {
@@ -1049,7 +1058,7 @@ private fun SettingsPageContent(
                     }
         }
         item(key = "settings_search_empty") {
-            if (settingsSearchQuery.isNotBlank() && !settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary, stringResource(R.string.token_usage_title), stringResource(R.string.token_usage_settings_summary), "token 用量 统计", stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6), "思考 thinking effort", defaultEffortTitle, defaultEffortUnsupported, stringResource(R.string.settings_startup_conversation), stringResource(R.string.settings_auto_compaction), stringResource(R.string.settings_auto_compaction_summary), stringResource(R.string.conversation_title_settings_title), stringResource(R.string.ui_memory_b55ff5), stringResource(R.string.route_skills), stringResource(R.string.settings_skills_summary), stringResource(R.string.route_plugins), stringResource(R.string.settings_plugins_summary), "插件 连接器 plugin connector", stringResource(R.string.route_mcp_servers), stringResource(R.string.settings_mcp_servers_summary), "mcp 服务", stringResource(R.string.ui_misc_route_subagents), stringResource(R.string.settings_subagents_summary), stringResource(R.string.conversation_dock_characters), stringResource(R.string.settings_characters_summary), stringResource(R.string.route_scheduled_tasks), stringResource(R.string.settings_tools_list), stringResource(R.string.web_tools_settings_title), stringResource(R.string.app_inspect_settings_title), stringResource(R.string.image_gen_settings_title), stringResource(R.string.settings_virtual_display_title), stringResource(R.string.settings_virtual_display_summary), stringResource(R.string.ui_linux_tool_environment_314d22), stringResource(R.string.appearance_title), stringResource(R.string.appearance_summary), "主题 深色 外观 theme dark", stringResource(R.string.speech_settings_title), "语言 language", stringResource(R.string.settings_keep_screen_on), stringResource(R.string.data_backup_title), "备份 恢复 backup", stringResource(R.string.ui_eta_system_assistant_003e9b), stringResource(R.string.assistant_overlay_settings_title), stringResource(R.string.ui_long_press_the_power_button_1958d0), stringResource(R.string.ui_automatically_set_default_assistant_f86963), stringResource(R.string.settings_auto_default_assistant_summary), stringResource(R.string.ui_long_press_on_the_gesture_bar_triggers_a_circle_to_s_b80117), stringResource(R.string.ui_long_press_with_two_fingers_to_trigger_a_circle_sear_ab597a), stringResource(R.string.ui_permission_health_3048bb), stringResource(R.string.ui_accessibility_enhancement_tools_8fd257), stringResource(R.string.status_enabled), stringResource(R.string.status_disabled), stringResource(R.string.ui_enforce_accessibility_55e838), stringResource(R.string.settings_enforce_accessibility_summary), stringResource(R.string.capability_enhancements), stringResource(R.string.ui_about_version_title), appVersionSummary, stringResource(R.string.ui_about_update_title), stringResource(R.string.ui_about_update_checking), stringResource(R.string.ui_about_feedback_title), stringResource(R.string.ui_about_github_star_title), stringResource(R.string.ui_about_github_star_hint))) {
+            if (settingsSearchQuery.isNotBlank() && !settingsRowMatches(settingsSearchQuery, stringResource(R.string.ui_model_provider_e8c7f5),  providerSummary, stringResource(R.string.token_usage_title), stringResource(R.string.token_usage_settings_summary), "token 用量 统计", stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6), "思考 thinking effort", defaultEffortTitle, defaultEffortUnsupported, stringResource(R.string.settings_startup_conversation), stringResource(R.string.settings_auto_compaction), stringResource(R.string.settings_auto_compaction_summary), stringResource(R.string.conversation_title_settings_title), stringResource(R.string.ui_memory_b55ff5), stringResource(R.string.route_skills), stringResource(R.string.settings_skills_summary), stringResource(R.string.route_plugins), stringResource(R.string.settings_plugins_summary), "插件 连接器 plugin connector", stringResource(R.string.route_mcp_servers), stringResource(R.string.settings_mcp_servers_summary), "mcp 服务", stringResource(R.string.ui_misc_route_subagents), stringResource(R.string.settings_subagents_summary), stringResource(R.string.conversation_dock_characters), stringResource(R.string.settings_characters_summary), stringResource(R.string.route_scheduled_tasks), stringResource(R.string.settings_tools_list), stringResource(R.string.web_tools_settings_title), stringResource(R.string.app_inspect_settings_title), stringResource(R.string.image_gen_settings_title), stringResource(R.string.settings_virtual_display_title), stringResource(R.string.settings_virtual_display_summary), stringResource(R.string.ui_linux_tool_environment_314d22), stringResource(R.string.appearance_title), stringResource(R.string.appearance_summary), "主题 深色 外观 theme dark", stringResource(R.string.speech_settings_title), "语言 language", stringResource(R.string.settings_keep_screen_on), stringResource(R.string.data_backup_title), "备份 恢复 backup", stringResource(R.string.ui_eta_system_assistant_003e9b), stringResource(R.string.assistant_overlay_settings_title), stringResource(R.string.ui_long_press_the_power_button_1958d0), stringResource(R.string.ui_automatically_set_default_assistant_f86963), stringResource(R.string.settings_auto_default_assistant_summary), stringResource(R.string.ui_long_press_on_the_gesture_bar_triggers_a_circle_to_s_b80117), stringResource(R.string.ui_long_press_with_two_fingers_to_trigger_a_circle_sear_ab597a), stringResource(R.string.ui_permission_health_3048bb), stringResource(R.string.ui_accessibility_enhancement_tools_8fd257), stringResource(R.string.status_enabled), stringResource(R.string.status_disabled), stringResource(R.string.ui_enforce_accessibility_55e838), stringResource(R.string.settings_enforce_accessibility_summary), stringResource(R.string.capability_enhancements), stringResource(R.string.ui_about_version_title), appVersionSummary, stringResource(R.string.ui_about_update_title), stringResource(R.string.ui_about_update_checking), stringResource(R.string.ui_about_feedback_title), stringResource(R.string.ui_about_github_star_title), stringResource(R.string.ui_about_github_star_hint), stringResource(R.string.settings_run_onboarding_title))) {
                 Text(
                     text = stringResource(R.string.settings_search_empty),
                     style = MiuixTheme.textStyles.body2,
