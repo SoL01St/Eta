@@ -82,6 +82,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -99,7 +100,10 @@ import io.github.mangi.eta.ui.layout.DockedConversationPaneMinWidth
 import io.github.mangi.eta.ui.layout.rememberWindowWidthDp
 import io.github.mangi.eta.agent.imagegen.ImageGenToolCatalog
 import io.github.mangi.eta.agent.tasklist.AgentTaskListToolCatalog
+import io.github.mangi.eta.agent.tasklist.TaskListItemSnapshot
+import io.github.mangi.eta.agent.tasklist.TaskListItemStatus
 import io.github.mangi.eta.agent.tasklist.TaskListSnapshot
+import io.github.mangi.eta.agent.overlay.toolDisplayName
 import io.github.mangi.eta.agent.question.AgentUserQuestionToolCatalog
 import io.github.mangi.eta.agent.media.ToolImageActivityPayload
 import io.github.mangi.eta.data.model.ReasoningEffort
@@ -132,6 +136,7 @@ import io.github.mangi.eta.ui.model.SystemNoticeCode
 import io.github.mangi.eta.ui.model.SystemNoticeMessageUi
 import io.github.mangi.eta.ui.model.ThinkingMessageUi
 import io.github.mangi.eta.ui.model.ToolActivityMessageUi
+import io.github.mangi.eta.ui.model.ToolActivityStatusUi
 import io.github.mangi.eta.ui.model.ToolSummaryMessageUi
 import io.github.mangi.eta.ui.model.UserMessageUi
 import io.github.mangi.eta.ui.model.branchMessageOutline
@@ -564,7 +569,14 @@ private fun AgentChatScaffold(
         fixedBottomPadding = 10.dp,
     )
     var inputBarHeightPx by remember { mutableIntStateOf(0) }
-    val activeTaskSnapshot = if (!isStreaming) null else extractCurrentTurnTaskListSnapshot(visibleMessages)
+    val chatResources = LocalResources.current
+    val streamingReplyText = isStreaming && visibleMessages.lastOrNull() is AgentMessageUi
+    val activeTaskSnapshot = if (!isStreaming) null else extractCurrentTurnTaskListSnapshot(
+        messages = visibleMessages,
+        isStreamingReplyText = streamingReplyText,
+        toolTitle = { name -> toolDisplayName(chatResources, name) },
+        replyTitle = chatResources.getString(R.string.task_list_step_reply),
+    )
 
     ComposerOverflowDockLayout(
         imeAvoidanceEnabled = !isDrawerOpen,
@@ -1739,14 +1751,70 @@ internal fun AgentChatBottomBar(
  */
 private fun extractCurrentTurnTaskListSnapshot(
     messages: List<AgentChatMessageUi>,
+    isStreamingReplyText: Boolean = false,
+    toolTitle: (String) -> String = { it },
+    replyTitle: String = "",
 ): TaskListSnapshot? {
     val lastUserIndex = messages.indexOfLast { it is UserMessageUi }
+    // 1) 模型主动上报的语义清单（update_task_list）优先。
     for (i in messages.lastIndex downTo (lastUserIndex + 1).coerceAtLeast(0)) {
         val tool = messages[i] as? ToolActivityMessageUi ?: continue
         if (tool.toolName != AgentTaskListToolCatalog.TOOL_NAME) continue
         TaskListSnapshot.decode(tool.command)?.let { return it }
     }
-    return null
+    // 2) 模型没调 update_task_list 时，由本轮工具调用流兜底合成，保证多步任务一定有进度条。
+    return synthesizeCurrentTurnTaskListSnapshot(
+        messages = messages,
+        lastUserIndex = lastUserIndex,
+        isStreamingReplyText = isStreamingReplyText,
+        toolTitle = toolTitle,
+        replyTitle = replyTitle,
+    )
+}
+
+/**
+ * 工具调用流兜底清单：本轮每个工具调用算一步，状态取自 [ToolActivityStatusUi]。
+ * 未来还有几步无从得知，所以标记 `estimated = true`（UI 用不确定进度条、不显示 N/M）。
+ * 只有 1 个工具调用时不算「多步任务」，返回 null 保持简单问答安静。
+ */
+private fun synthesizeCurrentTurnTaskListSnapshot(
+    messages: List<AgentChatMessageUi>,
+    lastUserIndex: Int,
+    isStreamingReplyText: Boolean,
+    toolTitle: (String) -> String,
+    replyTitle: String,
+): TaskListSnapshot? {
+    val items = ArrayList<TaskListItemSnapshot>()
+    for (index in (lastUserIndex + 1).coerceAtLeast(0)..messages.lastIndex) {
+        val tool = messages[index] as? ToolActivityMessageUi ?: continue
+        if (tool.toolName == AgentTaskListToolCatalog.TOOL_NAME) continue
+        val detail = tool.argumentsSummary.trim().takeIf { it.isNotEmpty() }?.let { raw ->
+            if (raw.length > 60) raw.take(60) + "…" else raw
+        }
+        items += TaskListItemSnapshot(
+            id = tool.id,
+            title = toolTitle(tool.toolName),
+            status = when (tool.status) {
+                ToolActivityStatusUi.Running -> TaskListItemStatus.IN_PROGRESS
+                ToolActivityStatusUi.Success -> TaskListItemStatus.COMPLETED
+                ToolActivityStatusUi.Failed -> TaskListItemStatus.FAILED
+                ToolActivityStatusUi.Unknown -> TaskListItemStatus.IN_PROGRESS
+            },
+            detail = detail,
+        )
+    }
+    if (items.size < 2) return null
+    if (isStreamingReplyText && replyTitle.isNotBlank()) {
+        items += TaskListItemSnapshot(
+            id = "synthesized-reply",
+            title = replyTitle,
+            status = TaskListItemStatus.IN_PROGRESS,
+        )
+    }
+    return TaskListSnapshot(
+        items = items.takeLast(24),
+        estimated = true,
+    )
 }
 
 private const val BOTTOM_FOLLOW_RESPONSE_SECONDS = 0.085f

@@ -2018,6 +2018,9 @@
   <string name="task_list_expand">Expand task list</string>
   <string name="task_list_collapse">Collapse task list</string>
   <string name="task_list_archived_summary">Task list · %1$d/%2$d</string>
+  <string name="task_list_progress_steps_running">%1$d steps done · Working: %2$s</string>
+  <string name="task_list_progress_steps">%1$d steps done</string>
+  <string name="task_list_step_reply">Writing reply</string>
   <string name="onboarding_skip">Skip</string>
   <string name="onboarding_back">Back</string>
   <string name="onboarding_step_model_title">Connect AI model</string>

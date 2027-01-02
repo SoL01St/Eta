@@ -35,7 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -126,6 +128,7 @@ internal fun LiveTaskProgressBar(
                 color = progressColor,
                 isDark = isDark,
                 playing = snapshot.currentRunningItem != null,
+                indeterminate = snapshot.estimated,
             )
             Spacer(modifier = Modifier.width(4.dp))
             Icon(
@@ -187,6 +190,13 @@ private fun summaryText(snapshot: TaskListSnapshot): String {
     val running = snapshot.currentRunningItem
     val completed = snapshot.completedCount
     val total = snapshot.totalCount
+    if (snapshot.estimated) {
+        return if (running != null) {
+            stringResource(R.string.task_list_progress_steps_running, completed, running.title)
+        } else {
+            stringResource(R.string.task_list_progress_steps, completed)
+        }
+    }
     return when {
         running != null -> stringResource(
             R.string.task_list_progress_running,
@@ -218,14 +228,36 @@ internal fun TaskProgressBar(
     color: Color,
     isDark: Boolean,
     playing: Boolean,
+    indeterminate: Boolean = false,
 ) {
+    val track = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
+    val shape = CircleShape
+    if (indeterminate) {
+        // 总步数未知（工具流兜底清单）：一条滑块在轨道里循环滑动，不表达固定比例。
+        val phase = rememberSteppedPhase(1_300)
+        Canvas(
+            modifier = Modifier
+                .width(44.dp)
+                .height(4.dp)
+                .clip(shape)
+                .background(track, shape),
+        ) {
+            val p = phase.value ?: 0.5f
+            val barWidth = size.width * 0.42f
+            drawRoundRect(
+                color = color,
+                topLeft = Offset((size.width - barWidth) * p, 0f),
+                size = Size(barWidth, size.height),
+                cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+            )
+        }
+        return
+    }
     val animatedFraction by animateFloatAsState(
         targetValue = fraction.coerceIn(0f, 1f),
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "task_progress_fraction",
     )
-    val track = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
-    val shape = CircleShape
     val phase = rememberSteppedPhase(1_600)
     Box(
         modifier = Modifier

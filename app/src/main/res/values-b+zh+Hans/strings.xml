@@ -1994,6 +1994,9 @@
   <string name="task_list_expand">展开任务清单</string>
   <string name="task_list_collapse">收起任务清单</string>
   <string name="task_list_archived_summary">任务清单 · %1$d/%2$d</string>
+  <string name="task_list_progress_steps_running">已完成 %1$d 步 · 正在：%2$s</string>
+  <string name="task_list_progress_steps">已完成 %1$d 步</string>
+  <string name="task_list_step_reply">整理回复</string>
   <string name="onboarding_skip">跳过</string>
   <string name="onboarding_back">返回</string>
   <string name="onboarding_step_model_title">连接 AI 模型</string>

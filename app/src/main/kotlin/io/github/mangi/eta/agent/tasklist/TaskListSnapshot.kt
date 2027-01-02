@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.tasklist
 
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -37,6 +38,12 @@ internal data class TaskListSnapshot(
     val version: Int = VERSION,
     val title: String? = null,
     val items: List<TaskListItemSnapshot> = emptyList(),
+    /**
+     * 客户端由本轮工具调用流兜底合成（模型没调 `update_task_list` 时）：只代表已经走到哪，
+     * 未来还有几步未知，不参与序列化、不进归档。
+     */
+    @Transient
+    val estimated: Boolean = false,
 ) {
     val totalCount: Int get() = items.size
     val completedCount: Int get() = items.count { it.status == TaskListItemStatus.COMPLETED }
@@ -44,7 +51,7 @@ internal data class TaskListSnapshot(
     val currentRunningItem: TaskListItemSnapshot?
         get() = items.firstOrNull { it.status == TaskListItemStatus.IN_PROGRESS }
     val allCompleted: Boolean
-        get() = items.isNotEmpty() && items.all { it.status == TaskListItemStatus.COMPLETED }
+        get() = !estimated && items.isNotEmpty() && items.all { it.status == TaskListItemStatus.COMPLETED }
 
     fun encode(): String = json.encodeToString(this)
 
